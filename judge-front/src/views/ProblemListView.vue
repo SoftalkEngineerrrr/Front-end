@@ -67,10 +67,6 @@ function openProblem(row: ProblemSummary) {
           这里只显示当前公开可练习的题面版本；考试中的题目只在名单与有效时间内可见。
         </p>
       </div>
-      <div class="row">
-        <span class="chip">语言 CPP17</span>
-        <span class="chip">标准输入输出</span>
-      </div>
     </header>
 
     <div class="card">

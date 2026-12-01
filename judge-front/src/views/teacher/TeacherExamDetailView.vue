@@ -10,9 +10,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
 import StatusPill from '@/components/StatusPill.vue'
-import { formatDateTime } from '@/utils/format'
+import { formatDateTime, describeEnvironment } from '@/utils/format'
 import { toast } from '@/stores/toast'
-import type { ExamDraft, ExamPublishCheck, UserSummary } from '@/api/types'
+import { LANGUAGE_LABEL, type ExamDraft, type ExamPublishCheck, type Language, type UserSummary } from '@/api/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -32,6 +32,15 @@ const memberIds = ref<string[]>([])
 
 const editable = computed(() => exam.value?.state === 'DRAFT')
 const memberSet = computed(() => new Set(memberIds.value))
+
+/** 语言代码转界面名称；环境摘要拆成「运行环境 + 镜像摘要」两行展示。 */
+const allowedLanguageLabels = computed(() =>
+  (exam.value?.allowedLanguages ?? [])
+    .map((code) => LANGUAGE_LABEL[code as Language] ?? code)
+    .join(' / ')
+)
+
+const environment = computed(() => describeEnvironment(exam.value?.environmentDigest))
 
 async function load() {
   loading.value = true
@@ -253,9 +262,11 @@ async function cancel() {
                 <dt>试卷</dt>
                 <dd>{{ exam.paperTitle }}</dd>
                 <dt>允许语言</dt>
-                <dd>{{ exam.allowedLanguages.join(' / ') }}</dd>
-                <dt>环境摘要</dt>
-                <dd class="mono small">{{ exam.environmentDigest }}</dd>
+                <dd>{{ allowedLanguageLabels }}</dd>
+                <dt>运行环境</dt>
+                <dd>{{ environment.label }}</dd>
+                <dt>镜像摘要</dt>
+                <dd class="mono small">{{ environment.hash || '—' }}</dd>
                 <dt>反馈策略</dt>
                 <dd>{{ exam.feedbackPolicy === 'VERDICT_ONLY' ? '仅判定类型' : exam.feedbackPolicy }}</dd>
                 <dt>开始 / 结束</dt>

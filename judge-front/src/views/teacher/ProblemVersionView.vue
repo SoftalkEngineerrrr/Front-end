@@ -516,9 +516,6 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
           <div class="card">
             <div class="card__head">
               <span class="card__title">发布校验</span>
-              <span v-if="draft.contentHash" class="mono small faint truncate" :title="draft.contentHash">
-                {{ draft.contentHash.slice(0, 16) }}…
-              </span>
             </div>
             <div class="card__body stack">
               <label class="field">

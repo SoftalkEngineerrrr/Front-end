@@ -133,7 +133,6 @@ function openDetail(row: SubmissionListItem) {
           <table class="table">
             <thead>
               <tr>
-                <th style="width: 90px">编号</th>
                 <th>题目</th>
                 <th>上下文</th>
                 <th style="width: 120px">状态</th>
@@ -143,7 +142,6 @@ function openDetail(row: SubmissionListItem) {
             </thead>
             <tbody>
               <tr v-for="row in rows" :key="row.id" class="clickable" @click="openDetail(row)">
-                <td class="mono">#{{ row.id }}</td>
                 <td>
                   <span class="strong">{{ row.problemTitle }}</span>
                 </td>

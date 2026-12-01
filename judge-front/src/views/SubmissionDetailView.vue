@@ -16,7 +16,7 @@ import {
 } from '@/api/types'
 import { usePolling } from '@/composables/usePolling'
 import { useAuthStore } from '@/stores/auth'
-import { formatBytes, formatDateTime, formatMemory, formatMs } from '@/utils/format'
+import { formatBytes, formatDateTime, formatMemory, formatMs, describeEnvironment } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -69,6 +69,8 @@ const examHardHide = computed(() => {
 
 const canSeeSource = computed(() => Boolean(detail.value))
 
+const environment = computed(() => describeEnvironment(detail.value?.environmentDigest))
+
 const peak = computed(() => {
   const cases = detail.value?.cases ?? []
   return {
@@ -82,7 +84,6 @@ const peak = computed(() => {
   <div class="page">
     <div class="crumb">
       <button class="btn btn--ghost btn--sm" type="button" @click="router.back()">← 返回</button>
-      <span class="mono small faint">提交 #{{ id }}</span>
     </div>
 
     <div v-if="loading" class="stack">
@@ -164,8 +165,8 @@ const peak = computed(() => {
           <span class="meta__value mono">v{{ detail.versionNo }}</span>
         </div>
         <div class="meta">
-          <span class="meta__label">环境摘要</span>
-          <span class="meta__value mono truncate" :title="detail.environmentDigest">{{ detail.environmentDigest }}</span>
+          <span class="meta__label">运行环境</span>
+          <span class="meta__value truncate" :title="detail.environmentDigest">{{ environment.label }}</span>
         </div>
         <div class="meta">
           <span class="meta__label">内容摘要</span>
