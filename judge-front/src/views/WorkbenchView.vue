@@ -675,7 +675,6 @@ onMounted(loadAll)
         </button>
 
         <div class="wb__title">
-          <span class="mono small faint">#{{ problemId }}</span>
           <strong>{{ problem?.title ?? '加载中…' }}</strong>
           <span v-if="isExam" class="badge badge--brand">考试作答</span>
           <span v-else class="badge badge--neutral">练习</span>
@@ -911,7 +910,6 @@ onMounted(loadAll)
           </button>
         </div>
         <div class="row gap-8 small muted">
-          <span v-if="submission" class="mono">#{{ submission.id }}</span>
           <span v-if="pollingActive" class="row gap-4">
             <span class="spinner spinner--dark" aria-hidden="true" />
             每 {{ Math.round((submission?.pollAfterMs ?? 2000) / 1000) }} 秒刷新

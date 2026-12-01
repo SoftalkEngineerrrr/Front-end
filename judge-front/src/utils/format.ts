@@ -119,3 +119,41 @@ export function fromLocalInput(value: string): string {
   if (!value) return ''
   return new Date(value).toISOString()
 }
+
+export interface EnvironmentInfo {
+  /** 人类可读的运行环境，例如 GCC 13.2 · Python 3.11 · OpenJDK 17 */
+  label: string
+  /** 镜像摘要，例如 sha256:5f1c…a91 */
+  hash: string
+  raw: string
+}
+
+const RUNTIME_NAMES: Record<string, string> = {
+  gcc: 'GCC',
+  g: 'GCC',
+  clang: 'Clang',
+  python: 'Python',
+  py: 'Python',
+  jdk: 'OpenJDK',
+  java: 'OpenJDK'
+}
+
+/**
+ * 把后端的环境摘要（`gcc:13.2|python:3.11|jdk:17@sha256:…`）拆成
+ * 「可读环境」与「镜像摘要」两部分展示，避免直接甩一串冒号给用户。
+ * 无法识别时原样返回，保证兼容后续格式变化。
+ */
+export function describeEnvironment(digest: string | null | undefined): EnvironmentInfo {
+  if (!digest) return { label: '—', hash: '', raw: '' }
+  const [spec, hash = ''] = digest.split('@')
+  const label = spec
+    .split('|')
+    .map((part) => {
+      const [key, ...rest] = part.split(':')
+      const value = rest.join(':')
+      const name = RUNTIME_NAMES[key.toLowerCase()]
+      return name && value ? `${name} ${value}` : part
+    })
+    .join(' · ')
+  return { label, hash, raw: digest }
+}

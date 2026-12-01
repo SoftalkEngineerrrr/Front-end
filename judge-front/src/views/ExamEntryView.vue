@@ -5,10 +5,10 @@ import { examApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
 import StatusPill from '@/components/StatusPill.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { DIFFICULTY_LABEL, EXAM_STATE_LABEL, type ExamDetail } from '@/api/types'
+import { DIFFICULTY_LABEL, EXAM_STATE_LABEL, LANGUAGE_LABEL, type ExamDetail, type Language } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useCountdown } from '@/composables/useCountdown'
-import { formatDateTime, formatDuration, formatScore } from '@/utils/format'
+import { formatDateTime, formatDuration, formatScore, describeEnvironment } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
 const route = useRoute()
@@ -34,6 +34,15 @@ const startCountdown = useCountdown(
 const remainingText = computed(() =>
   countdown.remainingMs.value === null ? '—' : formatDuration(countdown.remainingMs.value)
 )
+
+/** 试卷允许的语言按界面名称显示，不直接暴露 CPP17 / PY3 这类内部代码。 */
+const allowedLanguageLabels = computed(() =>
+  (exam.value?.allowedLanguages ?? [])
+    .map((code) => LANGUAGE_LABEL[code as Language] ?? code)
+    .join(' / ')
+)
+
+const environment = computed(() => describeEnvironment(exam.value?.environmentDigest))
 
 const startInText = computed(() =>
   startCountdown.remainingMs.value === null ? '—' : formatDuration(startCountdown.remainingMs.value)
@@ -151,7 +160,7 @@ function openProblem(problemId: string) {
         <div class="card">
           <div class="card__head">
             <span class="card__title">考试须知</span>
-            <span class="chip">{{ exam.allowedLanguages.join(' / ') }}</span>
+            <span class="chip">{{ allowedLanguageLabels }}</span>
           </div>
           <div class="card__body">
             <ul class="rules">
@@ -176,7 +185,7 @@ function openProblem(problemId: string) {
             <div class="alert alert--info mt-12">
               <span class="alert__icon">i</span>
               <span>
-                环境摘要 <code class="mono">{{ exam.environmentDigest }}</code>
+                运行环境 {{ environment.label }}（镜像 {{ environment.hash || '—' }}）
                 在发布时固定，同一场考试使用同一编译环境与执行槽位规格。
               </span>
             </div>
