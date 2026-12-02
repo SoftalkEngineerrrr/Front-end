@@ -13,11 +13,18 @@ const router = useRouter()
 const keyword = ref('')
 const difficulty = ref<'' | Difficulty>('')
 const page = ref(1)
-const size = 10
+const size = 20
 const total = ref(0)
 const rows = ref<ProblemSummary[]>([])
 const loading = ref(true)
 const error = ref('')
+
+const diffOptions: { value: '' | Difficulty; label: string }[] = [
+  { value: '', label: '全部' },
+  { value: 'EASY', label: '简单' },
+  { value: 'MEDIUM', label: '中等' },
+  { value: 'HARD', label: '困难' }
+]
 
 async function load() {
   loading.value = true
@@ -48,10 +55,15 @@ watch(keyword, () => {
   debounce = window.setTimeout(() => {
     page.value = 1
     void load()
-  }, 300)
+  }, 260)
 })
 
-watch([difficulty, page], () => void load())
+watch(difficulty, () => {
+  page.value = 1
+  void load()
+})
+
+watch(page, () => void load())
 
 function openProblem(row: ProblemSummary) {
   router.push({ name: 'problem-workbench', params: { id: row.id } })
@@ -61,39 +73,49 @@ function openProblem(row: ProblemSummary) {
 <template>
   <div class="page">
     <header class="page-head">
-      <div class="page-head__main">
+      <div class="row gap-12">
         <h1>题库</h1>
-        <p class="page-head__sub">
-          这里只显示当前公开可练习的题面版本；考试中的题目只在名单与有效时间内可见。
-        </p>
+        <span class="badge badge--neutral mono">共 {{ total }} 题</span>
+      </div>
+      <div class="row gap-8">
+        <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
       </div>
     </header>
 
     <div class="card">
       <div class="toolbar">
+        <div class="diff-tabs" role="tablist" aria-label="按难度筛选">
+          <button
+            v-for="item in diffOptions"
+            :key="item.value"
+            type="button"
+            role="tab"
+            :aria-selected="difficulty === item.value"
+            class="diff-tab"
+            :class="{ 'diff-tab--active': difficulty === item.value }"
+            @click="difficulty = item.value"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+
+        <span class="grow" />
+
         <input
           v-model="keyword"
-          class="input"
+          class="input search-input"
           type="search"
-          placeholder="搜索题目名称"
+          placeholder="搜索题号或题目名称…"
           aria-label="搜索题目名称"
-          style="max-width: 260px"
         />
-        <select v-model="difficulty" class="select" aria-label="按难度筛选" style="max-width: 140px">
-          <option value="">全部难度</option>
-          <option value="EASY">简单</option>
-          <option value="MEDIUM">中等</option>
-          <option value="HARD">困难</option>
-        </select>
-        <span class="grow" />
-        <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
       </div>
 
       <div v-if="loading" class="list-skeleton">
-        <div v-for="n in 5" :key="n" class="list-skeleton__row">
-          <span class="skeleton" style="width: 34%" />
-          <span class="skeleton" style="width: 12%" />
-          <span class="skeleton" style="width: 18%" />
+        <div v-for="n in 6" :key="n" class="list-skeleton__row">
+          <span class="skeleton" style="width: 48px" />
+          <span class="skeleton" style="width: 38%" />
+          <span class="skeleton" style="width: 64px" />
+          <span class="skeleton" style="width: 14%" />
         </div>
       </div>
 
@@ -111,30 +133,31 @@ function openProblem(row: ProblemSummary) {
       <EmptyState
         v-else-if="rows.length === 0"
         title="没有符合条件的题目"
-        hint="试试清空搜索词，或换一个难度筛选。教师发布的题需要先完成校验并设置为公开入口。"
+        hint="可清空关键词或切换难度筛选；仅展示已校验公开的题目。"
       >
-        <button class="btn btn--sm mt-8" type="button" @click="keyword = ''; difficulty = ''">清空筛选</button>
+        <button class="btn btn--sm mt-8" type="button" @click="keyword = ''; difficulty = ''">重置筛选</button>
       </EmptyState>
 
       <div v-else class="table-wrap">
         <table class="table">
           <thead>
             <tr>
-              <th style="width: 44%">题目</th>
-              <th>难度</th>
-              <th>当前版本</th>
-              <th>可见性</th>
-              <th>出题人</th>
-              <th>更新</th>
-              <th style="width: 100px"></th>
+              <th style="width: 78px">#</th>
+              <th>题目名称</th>
+              <th style="width: 88px">难度</th>
+              <th style="width: 76px">版本</th>
+              <th style="width: 82px">范围</th>
+              <th style="width: 110px">出题人</th>
+              <th style="width: 110px">更新时间</th>
+              <th style="width: 84px">操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in rows" :key="row.id">
+            <tr v-for="row in rows" :key="row.id" class="prob-row" @click="openProblem(row)">
+              <td class="mono muted">#{{ row.id }}</td>
               <td>
-                <button class="title-btn" type="button" @click="openProblem(row)">
-                  <span class="title-btn__id mono">#{{ row.id }}</span>
-                  <span class="title-btn__text">{{ row.title }}</span>
+                <button class="title-link" type="button" @click.stop="openProblem(row)">
+                  {{ row.title }}
                 </button>
               </td>
               <td>
@@ -158,7 +181,9 @@ function openProblem(row: ProblemSummary) {
               <td class="small muted">{{ row.ownerName }}</td>
               <td class="small muted nowrap">{{ formatRelative(row.updatedAt) }}</td>
               <td>
-                <button class="btn btn--sm btn--primary" type="button" @click="openProblem(row)">去做题</button>
+                <button class="btn btn--sm btn--primary" type="button" @click.stop="openProblem(row)">
+                  做题
+                </button>
               </td>
             </tr>
           </tbody>
@@ -174,46 +199,75 @@ function openProblem(row: ProblemSummary) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 18px;
+  padding: 10px 14px;
+  background: var(--surface-sunken);
   border-bottom: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0;
   flex-wrap: wrap;
 }
 
-.title-btn {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  text-align: left;
+.diff-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.title-btn__id {
-  color: var(--ink-faint);
-  font-size: 11.5px;
+.diff-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
-.title-btn__text {
-  font-weight: 600;
+.diff-tab:hover {
+  background: var(--bg-subtle);
   color: var(--ink);
-  font-size: 13.5px;
 }
 
-.title-btn:hover .title-btn__text {
+.diff-tab--active {
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
+  color: var(--brand-strong);
+  font-weight: 600;
+}
+
+.search-input {
+  max-width: 240px;
+  height: 30px;
+}
+
+.prob-row {
+  cursor: pointer;
+}
+
+.title-link {
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--brand-strong);
+}
+
+.title-link:hover {
   color: var(--brand);
+  text-decoration: underline;
 }
 
 .list-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 22px 18px;
+  gap: 14px;
+  padding: 18px 14px;
 }
 
 .list-skeleton__row {
   display: flex;
-  gap: 16px;
+  gap: 14px;
 }
 </style>

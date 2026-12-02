@@ -16,7 +16,7 @@ const router = useRouter()
 const context = ref<'' | 'PRACTICE' | 'EXAM'>('')
 const status = ref<'' | SubmissionStatus>('')
 const page = ref(1)
-const size = 15
+const size = 20
 const total = ref(0)
 const rows = ref<SubmissionListItem[]>([])
 const loading = ref(true)
@@ -64,31 +64,26 @@ function openDetail(row: SubmissionListItem) {
 <template>
   <div class="page">
     <header class="page-head">
-      <div class="page-head__main">
+      <div class="row gap-12">
         <h1>提交记录</h1>
-        <p class="page-head__sub">
-          学生只能看到自己的提交；教师只能看到自己考试内的考生提交。对象级权限由后端判定，
-          越权访问统一返回 404。
-        </p>
+        <span class="badge badge--ac mono">本页 AC {{ summary.ok }}</span>
+        <span v-if="summary.running > 0" class="badge badge--brand mono">评测中 {{ summary.running }}</span>
       </div>
-      <div class="row gap-8">
-        <span class="chip">本页通过 {{ summary.ok }}</span>
-        <span class="chip">进行中 {{ summary.running }}</span>
-      </div>
+      <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
     </header>
 
     <div class="card">
       <div class="toolbar">
-        <div class="seg">
+        <div class="tabs sub-tabs">
           <button
             v-for="item in [
-              { value: '', label: '全部' },
+              { value: '', label: '全部提交' },
               { value: 'PRACTICE', label: '练习' },
               { value: 'EXAM', label: '考试' }
             ]"
             :key="item.value"
-            class="seg__btn"
-            :class="{ 'seg__btn--active': context === item.value }"
+            class="tab"
+            :class="{ 'tab--active': context === item.value }"
             type="button"
             @click="context = item.value as '' | 'PRACTICE' | 'EXAM'"
           >
@@ -96,13 +91,12 @@ function openDetail(row: SubmissionListItem) {
           </button>
         </div>
 
-        <select v-model="status" class="select" aria-label="按状态筛选" style="max-width: 160px">
+        <span class="grow" />
+
+        <select v-model="status" class="select status-select" aria-label="按状态筛选">
           <option value="">全部状态</option>
           <option v-for="(label, key) in SUBMISSION_STATUS_LABEL" :key="key" :value="key">{{ label }}</option>
         </select>
-
-        <span class="grow" />
-        <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
       </div>
 
       <div v-if="loading" class="skeleton-wrap">
@@ -122,10 +116,10 @@ function openDetail(row: SubmissionListItem) {
 
       <EmptyState
         v-else-if="rows.length === 0"
-        title="还没有提交"
-        hint="去题库选一道题提交代码，这里会出现提交编号、评测状态和最终判定。"
+        title="还没有提交记录"
+        hint="前往题库选择题目并提交代码后，可在此查看实时评测状态与结果。"
       >
-        <RouterLink class="btn btn--sm mt-8" to="/problems">去题库</RouterLink>
+        <RouterLink class="btn btn--sm btn--primary mt-8" to="/problems">去题库</RouterLink>
       </EmptyState>
 
       <template v-else>
@@ -133,25 +127,31 @@ function openDetail(row: SubmissionListItem) {
           <table class="table">
             <thead>
               <tr>
+                <th style="width: 90px">#</th>
                 <th>题目</th>
-                <th>上下文</th>
-                <th style="width: 120px">状态</th>
-                <th style="width: 160px">判定</th>
-                <th style="width: 170px">提交时间</th>
+                <th style="width: 190px">来源</th>
+                <th style="width: 112px">状态</th>
+                <th style="width: 168px">判定结果</th>
+                <th style="width: 168px">提交时间</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="row in rows" :key="row.id" class="clickable" @click="openDetail(row)">
+                <td class="mono muted">#{{ row.id }}</td>
                 <td>
-                  <span class="strong">{{ row.problemTitle }}</span>
+                  <span class="title-link">{{ row.problemTitle }}</span>
                 </td>
                 <td>
-                  <span v-if="row.examTitle" class="small">{{ row.examTitle }}</span>
-                  <span v-else class="badge badge--neutral">{{ row.contextType === 'VALIDATION' ? '题目校验' : '练习' }}</span>
+                  <span v-if="row.examTitle" class="badge badge--accent">{{ row.examTitle }}</span>
+                  <span v-else class="badge badge--neutral">
+                    {{ row.contextType === 'VALIDATION' ? '题目校验' : '公开练习' }}
+                  </span>
                 </td>
                 <td><StatusPill kind="submission" :value="row.status" /></td>
-                <td><VerdictBadge :verdict="row.verdict" size="sm" :placeholder="SUBMISSION_STATUS_LABEL[row.status]" /></td>
-                <td class="small muted nowrap">{{ formatDateTime(row.acceptedAt) }}</td>
+                <td>
+                  <VerdictBadge :verdict="row.verdict" size="sm" :placeholder="SUBMISSION_STATUS_LABEL[row.status]" />
+                </td>
+                <td class="mono small muted nowrap">{{ formatDateTime(row.acceptedAt) }}</td>
               </tr>
             </tbody>
           </table>
@@ -167,44 +167,42 @@ function openDetail(row: SubmissionListItem) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 0 14px;
+  background: var(--surface-sunken);
   border-bottom: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0;
   flex-wrap: wrap;
 }
 
-.seg {
-  display: inline-flex;
-  padding: 2px;
-  background: var(--bg-subtle);
-  border-radius: var(--radius-sm);
-  gap: 2px;
+.sub-tabs {
+  border-bottom: none;
 }
 
-.seg__btn {
-  border: none;
-  background: transparent;
-  padding: 5px 12px;
-  border-radius: 4px;
+.status-select {
+  max-width: 148px;
+  height: 28px;
+  margin: 6px 0;
   font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-muted);
-  cursor: pointer;
-}
-
-.seg__btn--active {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow-sm);
 }
 
 .clickable {
   cursor: pointer;
 }
 
+.title-link {
+  font-weight: 600;
+  color: var(--brand-strong);
+}
+
+.clickable:hover .title-link {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
 .skeleton-wrap {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 20px 16px;
+  gap: 12px;
+  padding: 18px 14px;
 }
 </style>

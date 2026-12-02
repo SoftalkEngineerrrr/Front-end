@@ -50,11 +50,16 @@ const label = computed(() => {
   return props.value === 'DISABLED' ? '已停用' : '正常'
 })
 
+const toneClass = computed(() => {
+  if (props.kind === 'exam' && props.value === 'RUNNING') return 'badge--accent'
+  return TONE[props.value] ?? 'badge--neutral'
+})
+
 const pulsing = computed(() => ['QUEUED', 'RUNNING', 'VALIDATING', 'GRADING'].includes(props.value))
 </script>
 
 <template>
-  <span class="badge" :class="TONE[value] ?? 'badge--neutral'">
+  <span class="badge" :class="toneClass">
     <span class="dot" :class="{ 'dot--pulse': pulsing }" aria-hidden="true" />
     {{ label }}
   </span>

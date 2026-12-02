@@ -65,24 +65,24 @@ onMounted(async () => {
       base: 'vs',
       inherit: true,
       rules: [
-        { token: 'comment', foreground: '7d8799', fontStyle: 'italic' },
-        { token: 'keyword', foreground: '1f4bc4' },
-        { token: 'string', foreground: '0f7a52' },
-        { token: 'number', foreground: 'a2400c' },
-        { token: 'type', foreground: '7a3fd4' }
+        { token: 'comment', foreground: '8a9199', fontStyle: 'italic' },
+        { token: 'keyword', foreground: '0077b6' },
+        { token: 'string', foreground: '1c8532' },
+        { token: 'number', foreground: 'd95b12' },
+        { token: 'type', foreground: '6538c8' }
       ],
       colors: {
         'editor.background': '#ffffff',
-        'editor.foreground': '#1a1f27',
-        'editorLineNumber.foreground': '#b3bdc9',
-        'editorLineNumber.activeForeground': '#4a5464',
-        'editor.lineHighlightBackground': '#f6f8fb',
-        'editor.selectionBackground': '#d9e4ff',
-        'editorIndentGuide.background1': '#eef1f5',
-        'editorCursor.foreground': '#2f5fe0',
-        'editorWidget.border': '#e2e6ec',
+        'editor.foreground': '#18191c',
+        'editorLineNumber.foreground': '#aeb4bc',
+        'editorLineNumber.activeForeground': '#4e5259',
+        'editor.lineHighlightBackground': '#f6f7f8',
+        'editor.selectionBackground': '#cceefa',
+        'editorIndentGuide.background1': '#eceef0',
+        'editorCursor.foreground': '#00aeec',
+        'editorWidget.border': '#e3e5e7',
         'editorSuggestWidget.background': '#ffffff',
-        'editorSuggestWidget.border': '#e2e6ec'
+        'editorSuggestWidget.border': '#e3e5e7'
       }
     })
 

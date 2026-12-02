@@ -322,15 +322,16 @@ function openProblem(problemId: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 20px 22px;
+  gap: 16px;
+  padding: 16px 18px;
+  border-top: 2px solid var(--brand);
   flex-wrap: wrap;
 }
 
 .exam-head__main {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -344,23 +345,23 @@ function openProblem(problemId: string) {
   flex-direction: column;
   align-items: flex-end;
   gap: 1px;
-  padding: 10px 16px;
-  border-radius: var(--radius);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border);
-  min-width: 170px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  min-width: 164px;
 }
 
 .exam-head__clock strong {
-  font-size: 26px;
+  font-size: 24px;
   letter-spacing: 0.01em;
-  color: var(--brand-strong);
+  color: var(--accent-strong);
   line-height: 1.2;
 }
 
 .exam-head__clock--danger {
   background: var(--wa-soft);
-  border-color: #f6c9c6;
+  border-color: #f6c0bf;
 }
 
 .exam-head__clock--danger strong {

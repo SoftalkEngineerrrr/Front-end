@@ -30,29 +30,32 @@ const label = computed(() => (props.verdict ? VERDICT_LABEL[props.verdict] : pro
 </script>
 
 <template>
-  <span class="badge" :class="[toneClass, size === 'sm' ? 'badge--sm' : '']">
-    <span v-if="verdict" class="dot" aria-hidden="true" />
+  <span class="badge verdict" :class="[toneClass, size === 'sm' ? 'badge--sm' : '']">
     <span class="verdict__code">{{ verdict ?? '…' }}</span>
     <span class="verdict__label">{{ label }}</span>
   </span>
 </template>
 
 <style scoped>
+.verdict {
+  gap: 5px;
+}
+
 .badge--sm {
   height: 20px;
   font-size: 11px;
-  padding: 0 7px;
+  padding: 0 6px;
 }
 
 .verdict__code {
   font-family: var(--font-mono);
-  font-size: 0.94em;
-  letter-spacing: 0.01em;
+  font-weight: 700;
+  font-size: 0.95em;
 }
 
 .verdict__label {
-  opacity: 0.78;
-  font-weight: 550;
+  opacity: 0.85;
+  font-weight: 500;
 }
 
 @media (max-width: 560px) {
