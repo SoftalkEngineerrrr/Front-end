@@ -44,3 +44,15 @@
 | 学生 | `student` | `demo1234` | 公开题库 → 多语言提交真实评测 → 考试入口倒计时 → 考试限时提交（VERDICT_ONLY） → 成绩查询 |
 | 教师 | `teacher` | `demo1234` | 题目创建与版本乐观锁编辑 → 测试点上传 → 参考代码异步校验转 READY → 组卷与考试发布 → 阅卷发布 |
 | 管理员 | `admin` | `demo1234` | 账户创建与停用（立即撤销会话） → 评测任务队列排查 → 故障提交人工恢复 → 审计日志追踪 |
+
+## 4. 全栈真实联调验证记录（2026-12-02，`VITE_USE_MOCK=false`）
+
+已在本地启动真实 **MySQL 8.4 + Go 主应用 + Go 多语言评测 Worker（`worker-1`）+ Vite 前端（`npm run dev:real`）**，通过浏览器全流程验证学生、教师、管理员三条主链路，全程 **0 控制台报错、0 HTTP 5xx 错误**：
+
+| 角色 | 实测路径 | 实测结果 | 真实联调截图 |
+| :--- | :--- | :--- | :--- |
+| 匿名 / 登录 | 访问 `/login` 登录 `student` | 会话 Cookie + `csrf_token` 下发成功，服务端时间校准正常 | ![登录](integration-screenshots/01-login.png) |
+| 学生（练习） | 打开 `#1 两数之和` 提交 C++17 代码 | 真实编译评测返回 **AC（全部 5 点通过，峰值 CPU 1ms / 1.81MB）**；#1–#2 公开样例支持查看差异，#3–#5 隐藏点屏蔽输出（BR-08） | ![练习AC](integration-screenshots/02-practice-ac.png) |
+| 学生（考试） | 进入进行中考试并提交 Python 3 代码 | 服务端倒计时校准正常；真实评测 **AC**，界面严格执行 `VERDICT_ONLY` 不显示测试点表格（BR-12） | ![考试入口](integration-screenshots/03-exam-entry.png) ![考试AC](integration-screenshots/04-exam-verdict-only.png) |
+| 教师 | 题目版本编辑器与考试成绩汇总 | `READY` 版本冻结不可原位编辑；成绩页实时汇总 `张同学 40 分`、`李同学 未进入 0 分` | ![版本编辑器](integration-screenshots/05-teacher-version.png) ![成绩汇总](integration-screenshots/06-teacher-grades.png) |
+| 管理员 | 评测运维队列与账户管理 | 实时展示 `worker-1` 执行的全部 3 条真实提交与租约时间；4 个账户状态正常；退出后会话记录在 MySQL 中即时撤销 | ![评测运维](integration-screenshots/07-admin-ops.png) ![账户管理](integration-screenshots/08-admin-users.png) |
