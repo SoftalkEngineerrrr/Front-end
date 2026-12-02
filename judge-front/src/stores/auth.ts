@@ -27,6 +27,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function applyMe(me: MeResponse): void {
     user.value = me.user
+    if (me.csrfToken) setCsrfToken(me.csrfToken)
     const serverMs = Date.parse(me.serverTime)
     if (Number.isFinite(serverMs)) serverOffsetMs.value = serverMs - Date.now()
   }

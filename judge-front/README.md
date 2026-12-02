@@ -76,7 +76,8 @@ npm run dev
 ### 常用命令
 
 ```bash
-npm run dev        # 开发服务器（默认 5173）
+npm run dev        # 开发服务器（默认 5173，Mock 模式）
+npm run dev:real   # 前后端真实联调模式（VITE_USE_MOCK=false，代理至 127.0.0.1:8080 Go 后端）
 npm run build      # 类型检查 + 生产构建，产物在 dist/
 npm run preview    # 预览构建产物
 npm run typecheck  # 只做类型检查
@@ -246,7 +247,7 @@ frontend/
 | 运行样例（P1） | §6.3"在 P1 前不显示可点击的空功能" | 不渲染按钮，不占位 |
 | SSE 状态推送（P1） | ADR-06 P0 只做轮询 | 只实现轮询，接口隔离在 `api/client.ts`，后续替换成本低 |
 | 考试实时榜 | BR-12 不开发 | 无入口 |
-| 多语言 / 函数签名题 | §1.3 P2 | 语言选择固定 `CPP17`，UI 上以只读 chip 呈现 |
+| 函数签名题包装器 | §1.3 P2 | 统一采用标准输入输出（已支持 C++17 / C11 / Python 3 / Java 17 四语言真实评测） |
 | 成绩 CSV 导出、同版本重评 | §6.1 P1（"不预先实现空接口"） | 不实现、不显示灰按钮 |
 
 ## 6. 验收自查清单（对应文档 §8.4）

@@ -676,8 +676,8 @@ onMounted(loadAll)
 
         <div class="wb__title">
           <strong>{{ problem?.title ?? '加载中…' }}</strong>
-          <span v-if="isExam" class="badge badge--brand">考试作答</span>
-          <span v-else class="badge badge--neutral">练习</span>
+          <span v-if="isExam" class="badge badge--accent">考试作答</span>
+          <span v-else class="badge badge--brand">练习</span>
         </div>
 
         <span class="grow" />
@@ -1089,41 +1089,46 @@ onMounted(loadAll)
 
 .rail {
   flex: none;
-  width: 78px;
+  width: 74px;
   background: var(--surface);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 8px;
+  gap: 3px;
+  padding: 8px 6px;
+}
+
+.rail__label {
+  white-space: nowrap;
 }
 
 .rail__item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 9px 4px;
-  border: none;
+  gap: 3px;
+  padding: 7px 3px;
+  border: 1px solid transparent;
   background: transparent;
   border-radius: var(--radius-sm);
   color: var(--ink-muted);
-  font-size: 11.5px;
+  font-size: 11px;
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
 .rail__item:hover {
-  background: var(--bg-subtle);
-  color: var(--ink);
+  background: var(--bg);
+  color: var(--brand);
   text-decoration: none;
 }
 
 .rail__item--active {
   background: var(--brand-soft);
+  border-color: var(--brand-line);
   color: var(--brand-strong);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .rail__item--disabled {
@@ -1312,21 +1317,22 @@ onMounted(loadAll)
 }
 
 .cell--ac {
-  border-color: #9fd9c0;
+  border-color: #9fe0ac;
   background: var(--ac-soft);
-  color: var(--ac);
+  color: #1c8532;
   font-weight: 700;
 }
 
 .cell--tried {
-  border-color: #f0c98a;
+  border-color: #f5d896;
   background: var(--ce-soft);
-  color: #8a5a10;
+  color: #ad6d00;
 }
 
 .cell--current {
   border-color: var(--brand);
-  box-shadow: 0 0 0 2px var(--brand-soft);
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px var(--brand);
   color: var(--brand-strong);
   font-weight: 700;
 }
@@ -1380,21 +1386,21 @@ onMounted(loadAll)
   display: flex;
   align-items: baseline;
   gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--border);
+  padding: 3px 10px;
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
+  background: var(--accent-soft);
 }
 
 .wb__countdown strong {
-  font-size: 15px;
+  font-size: 14.5px;
   letter-spacing: 0.02em;
-  color: var(--brand-strong);
+  color: var(--accent-strong);
 }
 
 .wb__countdown--danger {
   background: var(--wa-soft);
-  border-color: #f6c9c6;
+  border-color: #f6c0bf;
 }
 
 .wb__countdown--danger strong {
@@ -1474,11 +1480,11 @@ onMounted(loadAll)
 }
 
 .score-pill {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  color: var(--ink-muted);
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-strong);
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -1900,11 +1906,12 @@ onMounted(loadAll)
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--radius);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
   background: var(--ac-soft);
-  border: 1px solid #bfe8d5;
-  color: #0b6a49;
+  border: 1px solid #b7e6c0;
+  border-left: 3px solid var(--ac);
+  color: #166e28;
 }
 
 .diff {

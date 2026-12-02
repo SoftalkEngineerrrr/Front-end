@@ -242,16 +242,16 @@ const html = computed(() => {
 .markdown :deep(.md-code) {
   background: var(--bg-subtle);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 3px;
   padding: 1px 5px;
   font-size: 12.5px;
-  color: #1c3faa;
+  color: #0077a8;
 }
 
 .markdown :deep(.md-math) {
   font-family: var(--font-mono);
   font-size: 12.8px;
-  color: #1c3faa;
+  color: #18191c;
   white-space: nowrap;
 }
 

@@ -32,27 +32,32 @@ async function load() {
 
 onMounted(load)
 
-const grouped = computed(() => {
-  const bucket = { active: [] as ExamSummary[], upcoming: [] as ExamSummary[], ended: [] as ExamSummary[] }
+const counts = computed(() => {
+  let active = 0
+  let upcoming = 0
+  let ended = 0
   for (const exam of exams.value) {
-    if (exam.state === 'RUNNING') bucket.active.push(exam)
-    else if (exam.state === 'SCHEDULED' || exam.state === 'DRAFT') bucket.upcoming.push(exam)
-    else bucket.ended.push(exam)
+    if (exam.state === 'RUNNING') active += 1
+    else if (exam.state === 'SCHEDULED' || exam.state === 'DRAFT') upcoming += 1
+    else ended += 1
   }
-  if (filter.value === 'active') return [{ key: 'active', title: '进行中', rows: bucket.active }]
-  if (filter.value === 'upcoming') return [{ key: 'upcoming', title: '待开始', rows: bucket.upcoming }]
-  if (filter.value === 'ended') return [{ key: 'ended', title: '已结束', rows: bucket.ended }]
-  return [
-    { key: 'active', title: '进行中', rows: bucket.active },
-    { key: 'upcoming', title: '待开始', rows: bucket.upcoming },
-    { key: 'ended', title: '已结束 / 已取消', rows: bucket.ended }
-  ]
+  return { all: exams.value.length, active, upcoming, ended }
 })
 
-const hasAny = computed(() => exams.value.length > 0)
+const filteredRows = computed(() => {
+  if (filter.value === 'active') return exams.value.filter((e) => e.state === 'RUNNING')
+  if (filter.value === 'upcoming') return exams.value.filter((e) => e.state === 'SCHEDULED' || e.state === 'DRAFT')
+  if (filter.value === 'ended') {
+    return exams.value.filter((e) => e.state !== 'RUNNING' && e.state !== 'SCHEDULED' && e.state !== 'DRAFT')
+  }
+  return exams.value
+})
 
 function stateTone(state: ExamState) {
-  return state === 'RUNNING' ? 'badge--ac' : state === 'SCHEDULED' ? 'badge--brand' : 'badge--neutral'
+  if (state === 'RUNNING') return 'badge--accent'
+  if (state === 'SCHEDULED') return 'badge--brand'
+  if (state === 'GRADING') return 'badge--ce'
+  return 'badge--neutral'
 }
 
 function openExam(exam: ExamSummary) {
@@ -63,39 +68,40 @@ function openExam(exam: ExamSummary) {
 <template>
   <div class="page">
     <header class="page-head">
-      <div class="page-head__main">
+      <div class="row gap-12">
         <h1>考试</h1>
-        <p class="page-head__sub">
-          你只能看到自己名单内的考试，以及自己作为教师拥有的考试。开始时间与截止时间一律由服务端裁决。
-        </p>
+        <span class="small muted">仅展示本人名单内及负责的考试，开考与截止以服务端时间为准</span>
       </div>
       <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
     </header>
 
-    <div class="filters">
-      <button
-        v-for="item in [
-          { value: '', label: '全部' },
-          { value: 'active', label: '进行中' },
-          { value: 'upcoming', label: '待开始' },
-          { value: 'ended', label: '已结束' }
-        ]"
-        :key="item.value"
-        class="filter"
-        :class="{ 'filter--active': filter === item.value }"
-        type="button"
-        @click="filter = item.value as '' | 'active' | 'upcoming' | 'ended'"
-      >
-        {{ item.label }}
-      </button>
-    </div>
+    <div class="card">
+      <div class="exam-bar">
+        <div class="tabs exam-tabs">
+          <button
+            v-for="item in [
+              { value: '', label: '全部', count: counts.all, hot: false },
+              { value: 'active', label: '进行中', count: counts.active, hot: counts.active > 0 },
+              { value: 'upcoming', label: '待开始', count: counts.upcoming, hot: false },
+              { value: 'ended', label: '已结束', count: counts.ended, hot: false }
+            ]"
+            :key="item.value"
+            class="tab exam-tab"
+            :class="{ 'tab--active': filter === item.value }"
+            type="button"
+            @click="filter = item.value as '' | 'active' | 'upcoming' | 'ended'"
+          >
+            <span>{{ item.label }}</span>
+            <span class="tab-count" :class="{ 'tab-count--hot': item.hot }">{{ item.count }}</span>
+          </button>
+        </div>
+      </div>
 
-    <div v-if="loading" class="stack">
-      <span v-for="n in 3" :key="n" class="skeleton" style="height: 84px" />
-    </div>
+      <div v-if="loading" class="stack" style="padding: 16px">
+        <span v-for="n in 4" :key="n" class="skeleton" style="height: 22px" />
+      </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body">
+      <div v-else-if="error" class="card__body">
         <div class="alert alert--danger">
           <span class="alert__icon">!</span>
           <div class="stack stack--sm">
@@ -105,208 +111,142 @@ function openExam(exam: ExamSummary) {
           </div>
         </div>
       </div>
-    </div>
 
-    <div v-else-if="!hasAny" class="card">
       <EmptyState
-        title="当前没有考试"
-        hint="考试由教师创建并发布。发布后你会在名单内看到入口，开始前不显示题面。"
+        v-else-if="filteredRows.length === 0"
+        title="当前分类下没有考试"
+        hint="教师发布考试后将出现在名单对应考生的列表中。"
       />
+
+      <div v-else class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th style="width: 96px">状态</th>
+              <th>考试名称 / 试卷</th>
+              <th style="width: 280px">考试时间（UTC+8）</th>
+              <th style="width: 100px">出题人</th>
+              <th style="width: 84px">人数</th>
+              <th style="width: 150px">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="exam in filteredRows"
+              :key="exam.id"
+              class="exam-row"
+              :class="{ 'exam-row--live': exam.state === 'RUNNING' }"
+              @click="openExam(exam)"
+            >
+              <td>
+                <span class="badge" :class="stateTone(exam.state)">
+                  <span v-if="exam.state === 'RUNNING'" class="dot" aria-hidden="true" />
+                  {{ EXAM_STATE_LABEL[exam.state] }}
+                </span>
+              </td>
+              <td>
+                <div class="exam-title">
+                  <button class="title-link" type="button" @click.stop="openExam(exam)">
+                    {{ exam.title }}
+                  </button>
+                  <span v-if="!exam.isMember && auth.isStudent" class="badge badge--neutral">不在名单</span>
+                </div>
+                <div class="small muted">{{ exam.paperTitle }}</div>
+              </td>
+              <td class="mono small muted nowrap">
+                <div>{{ formatDateTime(exam.startAt) }}</div>
+                <div class="faint">至 {{ formatDateTime(exam.endAt) }}</div>
+              </td>
+              <td class="small muted">{{ exam.ownerName }}</td>
+              <td class="num small muted">{{ exam.memberCount ?? '—' }}</td>
+              <td>
+                <div class="btn-row" @click.stop>
+                  <RouterLink
+                    v-if="exam.state === 'CLOSED'"
+                    class="btn btn--sm"
+                    :to="{ name: 'my-grade', params: { id: exam.id } }"
+                  >
+                    成绩
+                  </RouterLink>
+                  <button
+                    class="btn btn--sm"
+                    :class="exam.state === 'RUNNING' ? 'btn--accent' : 'btn--primary'"
+                    type="button"
+                    @click="openExam(exam)"
+                  >
+                    {{ exam.state === 'RUNNING' ? '进入作答' : '查看' }}
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
-
-    <template v-else>
-      <section v-for="group in grouped" :key="group.key" class="group">
-        <h2 class="group__title">
-          {{ group.title }}
-          <span class="group__count">{{ group.rows.length }}</span>
-        </h2>
-
-        <div v-if="group.rows.length === 0" class="group__empty small muted">没有{{ group.title }}的考试</div>
-
-        <div v-else class="exam-list">
-          <article
-            v-for="exam in group.rows"
-            :key="exam.id"
-            class="exam"
-            :class="{ 'exam--active': exam.state === 'RUNNING' }"
-            @click="openExam(exam)"
-          >
-            <div class="exam__main">
-              <div class="exam__title-row">
-                <h3>{{ exam.title }}</h3>
-                <span class="badge" :class="stateTone(exam.state)">{{ EXAM_STATE_LABEL[exam.state] }}</span>
-                <span v-if="!exam.isMember && auth.isStudent" class="badge badge--neutral">不在名单</span>
-              </div>
-              <div class="exam__meta">
-                <span>{{ exam.paperTitle }}</span>
-                <span class="dot-sep">·</span>
-                <span>出题人 {{ exam.ownerName }}</span>
-                <span v-if="exam.memberCount !== null" class="dot-sep">·</span>
-                <span v-if="exam.memberCount !== null">{{ exam.memberCount }} 名考生</span>
-              </div>
-              <div class="exam__time mono small">
-                {{ formatDateTime(exam.startAt) }} → {{ formatDateTime(exam.endAt) }}
-              </div>
-            </div>
-
-            <div class="exam__side">
-              <div v-if="exam.state === 'CLOSED'" class="btn-row">
-                <RouterLink class="btn btn--sm" :to="{ name: 'my-grade', params: { id: exam.id } }" @click.stop>
-                  查看成绩
-                </RouterLink>
-              </div>
-              <span class="exam__go small">进入 →</span>
-            </div>
-          </article>
-        </div>
-      </section>
-    </template>
   </div>
 </template>
 
 <style scoped>
-.filters {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 18px;
-  flex-wrap: wrap;
+.exam-bar {
+  padding: 0 14px;
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0;
 }
 
-.filter {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 999px;
-  padding: 5px 14px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-muted);
-  cursor: pointer;
+.exam-tabs {
+  border-bottom: none;
 }
 
-.filter--active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
-}
-
-.group {
-  margin-bottom: 26px;
-}
-
-.group__title {
-  display: flex;
+.exam-tab {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--ink-soft);
-  margin-bottom: 10px;
+  gap: 6px;
 }
 
-.group__count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
+.tab-count {
+  padding: 0 5px;
+  height: 17px;
+  line-height: 17px;
+  border-radius: 3px;
   background: var(--bg-subtle);
   color: var(--ink-muted);
+  font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 700;
 }
 
-.group__empty {
-  padding: 14px 16px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--surface-sunken);
+.tab-count--hot {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 
-.exam-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.exam {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+.exam-row {
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
-.exam:hover {
-  border-color: var(--brand-line);
-  box-shadow: var(--shadow);
+.exam-row--live td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.exam--active {
-  border-left: 3px solid var(--ac);
-}
-
-.exam__main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.exam__title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.exam__title-row h3 {
-  font-size: 14.5px;
-  font-weight: 650;
-}
-
-.exam__meta {
+.exam-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
-  color: var(--ink-muted);
   flex-wrap: wrap;
 }
 
-.dot-sep {
-  color: var(--ink-faint);
-}
-
-.exam__time {
-  color: var(--ink-faint);
-  font-size: 11.5px;
-}
-
-.exam__side {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: none;
-}
-
-.exam__go {
-  color: var(--brand);
+.title-link {
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font-size: 13.5px;
   font-weight: 600;
+  color: var(--brand-strong);
 }
 
-@media (max-width: 640px) {
-  .exam {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .exam__go {
-    display: none;
-  }
+.title-link:hover {
+  color: var(--brand);
+  text-decoration: underline;
 }
 </style>
