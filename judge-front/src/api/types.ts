@@ -22,6 +22,8 @@ export interface MeResponse {
   user: UserSummary
   /** 服务端当前时间，用于倒计时校准（§6.3） */
   serverTime: string
+  /** 可选：后端登录/会话接口同步下发的 CSRF 令牌，与同源 Cookie 双保险（§5.3.2） */
+  csrfToken?: string
 }
 
 /* ------------------------------------------------------------------ */

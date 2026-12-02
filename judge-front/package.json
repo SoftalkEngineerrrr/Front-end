@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:real": "vite --mode integration",
     "build": "vue-tsc --noEmit && vite build",
     "build:only": "vite build",
     "preview": "vite preview",

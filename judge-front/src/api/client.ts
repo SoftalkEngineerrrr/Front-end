@@ -99,10 +99,10 @@ export const teacherApi = {
     versionId: string,
     body: { ordinal: number; isSample: boolean; kind: 'input' | 'expected'; content: string }
   ) => http.post<ProblemVersionDraft>(`/teacher/problem-versions/${versionId}/cases`, { body }),
-  validate: (versionId: string, referenceSource: string) =>
+  validate: (versionId: string, referenceSource: string, language?: string) =>
     http.post<{ submissionId: string; status: string }>(
       `/teacher/problem-versions/${versionId}/validate`,
-      { body: { referenceSource } }
+      { body: language ? { referenceSource, language } : { referenceSource } }
     ),
   publishProblem: (problemId: string, versionId: string, visibility: 'PUBLIC' | 'PRIVATE') =>
     http.post<{ problemId: string; currentVersionId: string }>(
