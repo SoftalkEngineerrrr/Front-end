@@ -40,9 +40,9 @@ const answered = computed(() => grade.value?.items.filter((i) => i.submissionId)
     </div>
 
     <div v-if="loading" class="stack">
-      <span class="skeleton" style="width: 40%; height: 22px" />
-      <span class="skeleton" style="height: 120px" />
-      <span class="skeleton" style="height: 200px" />
+      <span class="skeleton sk-w-45 sk-h-22" />
+      <span class="skeleton sk-h-120" />
+      <span class="skeleton sk-h-200" />
     </div>
 
     <div v-else-if="error" class="card">
@@ -99,33 +99,31 @@ const answered = computed(() => grade.value?.items.filter((i) => i.submissionId)
           </div>
         </div>
 
-        <div class="card mt-16">
-          <div class="card__head">
-            <span class="card__title">分题明细</span>
-          </div>
+        <section class="mt-20">
+          <h2 class="section-heading">分题明细</h2>
           <div class="table-wrap">
-            <table class="table">
+            <table class="table table--qoj">
               <thead>
                 <tr>
-                  <th style="width: 60px">序号</th>
+                  <th class="col-w-68 text-center">序号</th>
                   <th>题目</th>
-                  <th style="width: 110px">判定</th>
-                  <th style="width: 110px">得分</th>
-                  <th style="width: 110px">满分</th>
-                  <th style="width: 110px"></th>
+                  <th class="col-w-130">判定</th>
+                  <th class="col-w-96 text-center">得分</th>
+                  <th class="col-w-96 text-center">满分</th>
+                  <th class="col-w-100 text-center">提交</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="item in grade.items" :key="item.problemId">
-                  <td class="mono">{{ item.ordinal }}</td>
+                  <td class="mono text-center">{{ item.ordinal }}</td>
                   <td class="strong">{{ item.title }}</td>
                   <td><VerdictBadge :verdict="item.verdict" size="sm" placeholder="未提交" /></td>
-                  <td class="num strong">{{ formatScore(item.score) }}</td>
-                  <td class="num muted">{{ formatScore(item.fullScore) }}</td>
-                  <td>
+                  <td class="num strong text-center">{{ formatScore(item.score) }}</td>
+                  <td class="num muted text-center">{{ formatScore(item.fullScore) }}</td>
+                  <td class="text-center">
                     <RouterLink
                       v-if="item.submissionId"
-                      class="small"
+                      class="small table-link"
                       :to="{ name: 'submission-detail', params: { id: item.submissionId } }"
                     >
                       查看提交
@@ -136,17 +134,13 @@ const answered = computed(() => grade.value?.items.filter((i) => i.submissionId)
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
       </template>
     </template>
   </div>
 </template>
 
 <style scoped>
-.crumb {
-  margin-bottom: 14px;
-}
-
 .score-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);

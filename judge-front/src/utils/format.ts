@@ -64,6 +64,26 @@ export function formatDuration(ms: number): string {
   return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`
 }
 
+/** 格式化考试总时长（例如「2 小时」「1 小时 30 分」「45 分钟」）。 */
+export function formatSpan(startIso: string | null | undefined, endIso: string | null | undefined): string {
+  if (!startIso || !endIso) return '—'
+  const start = Date.parse(startIso)
+  const end = Date.parse(endIso)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return '—'
+  const totalMinutes = Math.round((end - start) / 60_000)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours > 0 && minutes > 0) return `${hours} 小时 ${minutes} 分`
+  if (hours > 0) return `${hours} 小时`
+  return `${Math.max(1, minutes)} 分钟`
+}
+
+/** 计算字符串 UTF-8 字节长度（用于展示源代码长度）。 */
+export function utf8ByteLength(text: string): number {
+  if (!text) return 0
+  return new TextEncoder().encode(text).length
+}
+
 /** 按 1024 进制换算，但单位统一用 KB / MB（界面不再出现 KiB、MiB）。 */
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return '—'

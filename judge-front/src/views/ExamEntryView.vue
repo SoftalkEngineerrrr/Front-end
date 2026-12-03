@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { examApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
-import StatusPill from '@/components/StatusPill.vue'
+import StateTag from '@/components/StateTag.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { DIFFICULTY_LABEL, EXAM_STATE_LABEL, LANGUAGE_LABEL, type ExamDetail, type Language } from '@/api/types'
+import { EXAM_STATE_LABEL, LANGUAGE_LABEL, type ExamDetail, type Language } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useCountdown } from '@/composables/useCountdown'
 import { formatDateTime, formatDuration, formatScore, describeEnvironment } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
 const route = useRoute()
-const router = useRouter()
 const auth = useAuthStore()
 
 const examId = computed(() => String(route.params.id))
@@ -97,10 +96,6 @@ async function enterExam() {
     entering.value = false
   }
 }
-
-function openProblem(problemId: string) {
-  router.push({ name: 'exam-workbench', params: { id: examId.value, problemId } })
-}
 </script>
 
 <template>
@@ -110,21 +105,19 @@ function openProblem(problemId: string) {
     </div>
 
     <div v-if="loading" class="stack">
-      <span class="skeleton" style="width: 42%; height: 24px" />
-      <span class="skeleton" style="height: 110px" />
-      <span class="skeleton" style="height: 220px" />
+      <span class="skeleton sk-w-45 sk-h-24" />
+      <span class="skeleton sk-h-120" />
+      <span class="skeleton sk-h-200" />
     </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>无法打开这场考试</strong>
-            <span>{{ error }}</span>
-            <span class="small">不在名单内、未发布或已取消的考试，一律返回统一的不可见响应。</span>
-            <button class="btn btn--sm" type="button" @click="load">重试</button>
-          </div>
+    <div v-else-if="error" class="alert alert--danger">
+      <span class="alert__icon">!</span>
+      <div class="stack stack--sm">
+        <strong>无法打开这场考试</strong>
+        <span>{{ error }}</span>
+        <span class="small">不在名单内、未发布或已取消的考试，一律返回统一的不可见响应。</span>
+        <div>
+          <button class="btn btn--sm" type="button" @click="load">重试</button>
         </div>
       </div>
     </div>
@@ -134,7 +127,7 @@ function openProblem(problemId: string) {
         <div class="exam-head__main">
           <div class="row gap-8">
             <h1>{{ exam.title }}</h1>
-            <StatusPill kind="exam" :value="effectiveState ?? exam.state" />
+            <StateTag kind="exam" :value="effectiveState ?? exam.state" />
           </div>
           <p class="page-head__sub">
             {{ exam.paperTitle }} · 出题人 {{ exam.ownerName }} · 满分
@@ -261,63 +254,76 @@ function openProblem(problemId: string) {
         </div>
       </div>
 
-      <div class="card mt-16">
-        <div class="card__head">
-          <span class="card__title">试卷题目</span>
+      <section class="mt-20">
+        <div class="row row--between mb-8">
+          <h2 class="section-heading mb-0">试卷题目</h2>
           <span v-if="problems.length" class="small muted">共 {{ problems.length }} 题</span>
           <span v-else class="small muted">开始后显示</span>
         </div>
 
-        <EmptyState
-          v-if="problems.length === 0"
-          :title="effectiveState === 'SCHEDULED' ? '题目在开始前不可见' : '暂无可显示的题目'"
-          :hint="
-            effectiveState === 'SCHEDULED'
-              ? '这是有意为之：未开始的考试不泄露题面，避免提前作答。'
-              : '如果考试正在进行而这里为空，请联系任课教师确认试卷配置。'
-          "
-        />
-
-        <div v-else class="problem-list">
-          <article v-for="item in problems" :key="item.problemId" class="problem">
-            <div class="problem__main">
-              <span class="problem__ordinal mono">{{ item.ordinal }}</span>
-              <div class="stack stack--sm grow">
-                <div class="row gap-8">
-                  <strong class="problem__title">{{ item.title }}</strong>
-                  <span class="badge" :class="{
-                    'badge--ac': item.difficulty === 'EASY',
-                    'badge--ce': item.difficulty === 'MEDIUM',
-                    'badge--wa': item.difficulty === 'HARD'
-                  }">{{ DIFFICULTY_LABEL[item.difficulty] }}</span>
-                </div>
-                <span class="small muted">
-                  分值 {{ formatScore(item.fullScore) }} · 版本 v{{ item.versionNo }} ·
-                  已提交 {{ item.submissionCount }} 次
-                </span>
-              </div>
-            </div>
-            <button
-              class="btn btn--sm"
-              :class="{ 'btn--primary': effectiveState === 'RUNNING' }"
-              type="button"
-              :disabled="effectiveState !== 'RUNNING' && effectiveState !== 'CLOSED'"
-              @click="openProblem(item.problemId)"
-            >
-              打开题目
-            </button>
-          </article>
+        <div v-if="problems.length === 0" class="card">
+          <EmptyState
+            :title="effectiveState === 'SCHEDULED' ? '题目在开始前不可见' : '暂无可显示的题目'"
+            :hint="
+              effectiveState === 'SCHEDULED'
+                ? '这是有意为之：未开始的考试不泄露题面，避免提前作答。'
+                : '如果考试正在进行而这里为空，请联系任课教师确认试卷配置。'
+            "
+          />
         </div>
-      </div>
+
+        <div v-else class="table-wrap">
+          <table class="table table--qoj">
+            <thead>
+              <tr>
+                <th class="col-w-68 text-center">序号</th>
+                <th>题目</th>
+                <th class="col-w-84 text-center">难度</th>
+                <th class="col-w-84 text-center">分值</th>
+                <th class="col-w-84 text-center">已提交</th>
+                <th class="col-w-110 text-center">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in problems" :key="item.problemId">
+                <td class="mono text-center">{{ item.ordinal }}</td>
+                <td>
+                  <RouterLink
+                    v-if="effectiveState === 'RUNNING' || effectiveState === 'CLOSED'"
+                    class="table-link"
+                    :to="{ name: 'exam-workbench', params: { id: examId, problemId: item.problemId } }"
+                  >
+                    {{ item.title }}
+                  </RouterLink>
+                  <span v-else class="strong">{{ item.title }}</span>
+                  <span class="mono small faint"> · v{{ item.versionNo }}</span>
+                </td>
+                <td class="text-center">
+                  <StateTag kind="difficulty" :value="item.difficulty" />
+                </td>
+                <td class="num text-center">{{ formatScore(item.fullScore) }}</td>
+                <td class="num text-center">{{ item.submissionCount }}</td>
+                <td class="text-center">
+                  <RouterLink
+                    v-if="effectiveState === 'RUNNING' || effectiveState === 'CLOSED'"
+                    class="btn btn--sm"
+                    :class="{ 'btn--primary': effectiveState === 'RUNNING' }"
+                    :to="{ name: 'exam-workbench', params: { id: examId, problemId: item.problemId } }"
+                  >
+                    打开题目
+                  </RouterLink>
+                  <span v-else class="small faint">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </template>
   </div>
 </template>
 
 <style scoped>
-.crumb {
-  margin-bottom: 14px;
-}
-
 .exam-head {
   display: flex;
   align-items: center;
@@ -360,7 +366,7 @@ function openProblem(problemId: string) {
 
 .exam-head__clock--danger {
   background: var(--wa-soft);
-  border-color: #f0bebe;
+  border-color: var(--wa-border);
 }
 
 .exam-head__clock--danger strong {
@@ -380,47 +386,5 @@ function openProblem(problemId: string) {
 
 .rules li::marker {
   color: var(--brand);
-}
-
-.problem-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.problem {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-}
-
-.problem:last-child {
-  border-bottom: none;
-}
-
-.problem__main {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  min-width: 0;
-}
-
-.problem__ordinal {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: var(--bg-subtle);
-  color: var(--ink-muted);
-  font-size: 12px;
-  font-weight: 700;
-  flex: none;
-}
-
-.problem__title {
-  font-size: 14px;
 }
 </style>
