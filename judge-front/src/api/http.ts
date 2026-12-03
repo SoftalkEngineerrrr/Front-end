@@ -86,7 +86,7 @@ export type MockHandler = (req: {
   method: string
   path: string
   query: URLSearchParams
-  body: any
+  body: unknown
   headers: Record<string, string>
   requestId: string
 }) => Promise<{ status: number; body: unknown; retryAfterMs?: number }> | {
