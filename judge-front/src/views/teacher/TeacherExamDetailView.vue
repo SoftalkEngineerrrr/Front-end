@@ -6,16 +6,15 @@
  * 前端只负责把服务端返回的阻塞原因明确展示出来，不自行“放行”。
  */
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
-import StatusPill from '@/components/StatusPill.vue'
+import StateTag from '@/components/StateTag.vue'
 import { formatDateTime, describeEnvironment } from '@/utils/format'
 import { toast } from '@/stores/toast'
 import { LANGUAGE_LABEL, type ExamDraft, type ExamPublishCheck, type Language, type UserSummary } from '@/api/types'
 
 const route = useRoute()
-const router = useRouter()
 const examId = computed(() => String(route.params.id))
 
 const exam = ref<ExamDraft | null>(null)
@@ -125,25 +124,23 @@ async function cancel() {
 <template>
   <div class="page">
     <div class="crumb">
-      <button class="btn btn--ghost btn--sm" type="button" @click="router.push({ name: 'teacher-exams' })">
+      <RouterLink class="btn btn--ghost btn--sm" :to="{ name: 'teacher-exams' }">
         ← 返回考试管理
-      </button>
+      </RouterLink>
     </div>
 
     <div v-if="loading" class="stack">
-      <span class="skeleton" style="width: 40%; height: 24px" />
-      <span class="skeleton" style="height: 260px" />
+      <span class="skeleton sk-w-45 sk-h-24" />
+      <span class="skeleton sk-h-260" />
     </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>考试加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load">重试</button>
-          </div>
+    <div v-else-if="error" class="alert alert--danger">
+      <span class="alert__icon">!</span>
+      <div class="stack stack--sm">
+        <strong>考试加载失败</strong>
+        <span>{{ error }}</span>
+        <div>
+          <button class="btn btn--sm" type="button" @click="load">重试</button>
         </div>
       </div>
     </div>
@@ -153,7 +150,7 @@ async function cancel() {
         <div class="page-head__main">
           <div class="row gap-8">
             <h1>{{ exam.title }}</h1>
-            <StatusPill kind="exam" :value="exam.state" />
+            <StateTag kind="exam" :value="exam.state" />
           </div>
           <p class="page-head__sub">
             {{ exam.paperTitle }} · {{ formatDateTime(exam.startAt) }} → {{ formatDateTime(exam.endAt) }}
@@ -317,10 +314,6 @@ async function cancel() {
 </template>
 
 <style scoped>
-.crumb {
-  margin-bottom: 14px;
-}
-
 .detail-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);

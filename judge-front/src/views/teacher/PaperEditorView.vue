@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
-import StatusPill from '@/components/StatusPill.vue'
+import StateTag from '@/components/StateTag.vue'
 import type { PaperDetail, PaperItem, ReadyVersionOption } from '@/api/types'
 import { formatScore } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
 const route = useRoute()
-const router = useRouter()
 const paperId = computed(() => String(route.params.id))
 
 const paper = ref<PaperDetail | null>(null)
@@ -143,25 +142,23 @@ async function save() {
 <template>
   <div class="page">
     <div class="crumb">
-      <button class="btn btn--ghost btn--sm" type="button" @click="router.push({ name: 'teacher-papers' })">
+      <RouterLink class="btn btn--ghost btn--sm" :to="{ name: 'teacher-papers' }">
         ← 返回试卷列表
-      </button>
+      </RouterLink>
     </div>
 
     <div v-if="loading" class="stack">
-      <span class="skeleton" style="width: 34%; height: 24px" />
-      <span class="skeleton" style="height: 240px" />
+      <span class="skeleton sk-w-35 sk-h-24" />
+      <span class="skeleton sk-h-260" />
     </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>试卷加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load">重试</button>
-          </div>
+    <div v-else-if="error" class="alert alert--danger">
+      <span class="alert__icon">!</span>
+      <div class="stack stack--sm">
+        <strong>试卷加载失败</strong>
+        <span>{{ error }}</span>
+        <div>
+          <button class="btn btn--sm" type="button" @click="load">重试</button>
         </div>
       </div>
     </div>
@@ -171,7 +168,7 @@ async function save() {
         <div class="page-head__main">
           <div class="row gap-8">
             <h1>{{ paper.title }}</h1>
-            <StatusPill kind="paper" :value="paper.status" />
+            <StateTag kind="paper" :value="paper.status" />
           </div>
           <p class="page-head__sub">
             试卷 ID <span class="mono">{{ paper.id }}</span> · revision
@@ -209,53 +206,59 @@ async function save() {
         </div>
       </div>
 
-      <div class="card">
-        <div class="card__head">
-          <span class="card__title">试卷项</span>
+      <section class="stack">
+        <div class="row row--between">
+          <h2 class="section-heading mb-0">试卷项</h2>
           <span class="small muted">总分 {{ formatScore(totalScore) }} / 上限 1000</span>
         </div>
 
-        <div v-if="items.length === 0" class="empty">
-          <p class="empty__title">试卷还没有题目</p>
-          <p class="empty__hint">从下方选择 READY 的题目版本加入试卷。</p>
+        <div v-if="items.length === 0" class="card">
+          <div class="empty">
+            <p class="empty__title">试卷还没有题目</p>
+            <p class="empty__hint">从下方选择 READY 的题目版本加入试卷。</p>
+          </div>
         </div>
 
         <div v-else class="table-wrap">
-          <table class="table">
+          <table class="table table--qoj">
             <thead>
               <tr>
-                <th style="width: 60px">序号</th>
+                <th class="col-w-60 text-center">序号</th>
                 <th>题目</th>
-                <th style="width: 90px">版本</th>
-                <th style="width: 130px">满分</th>
-                <th style="width: 150px">顺序</th>
-                <th style="width: 70px"></th>
+                <th class="col-w-84 text-center">版本</th>
+                <th class="col-w-120 text-center">满分</th>
+                <th class="col-w-110 text-center">顺序</th>
+                <th class="col-w-76 text-center">操作</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(item, index) in items" :key="item.problemVersionId">
-                <td class="mono">{{ item.ordinal }}</td>
+                <td class="mono text-center">{{ item.ordinal }}</td>
                 <td>
                   <div class="row gap-8">
-                    <strong>{{ item.title }}</strong>
+                    <RouterLink
+                      class="table-link"
+                      :to="{ name: 'teacher-version', params: { versionId: item.problemVersionId } }"
+                    >
+                      {{ item.title }}
+                    </RouterLink>
                     <span v-if="!item.ready" class="badge badge--wa">版本未就绪</span>
                   </div>
                 </td>
-                <td class="mono small">v{{ item.versionNo }}</td>
-                <td>
+                <td class="mono small text-center">v{{ item.versionNo }}</td>
+                <td class="text-center">
                   <input
                     v-model.number="item.fullScore"
-                    class="input"
+                    class="input max-w-100"
                     type="number"
                     min="1"
                     max="1000"
                     :disabled="sealed"
-                    style="max-width: 100px"
                     @input="dirty = true"
                   />
                 </td>
-                <td>
-                  <div class="btn-row">
+                <td class="text-center">
+                  <div class="btn-row row--center">
                     <button
                       class="btn btn--sm move-btn"
                       type="button"
@@ -276,7 +279,7 @@ async function save() {
                     </button>
                   </div>
                 </td>
-                <td>
+                <td class="text-center">
                   <button class="btn btn--sm btn--ghost" type="button" :disabled="sealed" @click="removeItem(index)">
                     移除
                   </button>
@@ -286,44 +289,37 @@ async function save() {
           </table>
         </div>
 
-        <div v-if="!sealed" class="card__body add-row">
-          <div class="row gap-8">
-            <select v-model="selectedVersionId" class="select" style="max-width: 380px">
-              <option value="">选择已就绪的题目版本…</option>
-              <option v-for="option in available" :key="option.versionId" :value="option.versionId">
-                #{{ option.problemId }} {{ option.title }} · v{{ option.versionNo }}
-              </option>
-            </select>
-            <input
-              v-model.number="selectedScore"
-              class="input"
-              type="number"
-              min="1"
-              max="1000"
-              style="max-width: 110px"
-              aria-label="分值"
-            />
-            <button class="btn" type="button" @click="addItem">加入试卷</button>
-            <span v-if="available.length === 0" class="small muted">没有更多可选的 READY 版本</span>
+        <div v-if="!sealed" class="card">
+          <div class="card__body">
+            <div class="row gap-8">
+              <select v-model="selectedVersionId" class="select max-w-380">
+                <option value="">选择已就绪的题目版本…</option>
+                <option v-for="option in available" :key="option.versionId" :value="option.versionId">
+                  #{{ option.problemId }} {{ option.title }} · v{{ option.versionNo }}
+                </option>
+              </select>
+              <input
+                v-model.number="selectedScore"
+                class="input max-w-110"
+                type="number"
+                min="1"
+                max="1000"
+                aria-label="分值"
+              />
+              <button class="btn" type="button" @click="addItem">加入试卷</button>
+              <span v-if="available.length === 0" class="small muted">没有更多可选的 READY 版本</span>
+            </div>
+            <p class="field__hint mt-8">
+              只列 READY 版本；同一道题只能放一个版本。DRAFT 或 VALIDATING 的版本不会出现在这里。
+            </p>
           </div>
-          <p class="field__hint mt-8">
-            只列 READY 版本；同一道题只能放一个版本。DRAFT 或 VALIDATING 的版本不会出现在这里。
-          </p>
         </div>
-      </div>
+      </section>
     </template>
   </div>
 </template>
 
 <style scoped>
-.crumb {
-  margin-bottom: 14px;
-}
-
-.add-row {
-  border-top: 1px solid var(--border);
-}
-
 .issue-list {
   margin: 4px 0 0;
   padding-left: 18px;
@@ -333,5 +329,9 @@ async function save() {
 .move-btn {
   width: 30px;
   padding: 0;
+}
+
+.row--center {
+  justify-content: center;
 }
 </style>

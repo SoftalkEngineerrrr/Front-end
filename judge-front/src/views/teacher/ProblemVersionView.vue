@@ -8,17 +8,17 @@
  * - 校验复用评测链路：发起校验得到一个 VALIDATION 提交，轮询其状态即可（§5.3.4 说明）。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
 import MarkdownView from '@/components/MarkdownView.vue'
-import StatusPill from '@/components/StatusPill.vue'
+import StateTag from '@/components/StateTag.vue'
+import VersionCasesPanel from '@/components/teacher/VersionCasesPanel.vue'
 import { VERSION_STATUS_LABEL, type ProblemVersionDraft, type RunLimits } from '@/api/types'
 import { formatBytes, formatDateTime, formatMemory, formatMs } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
 const route = useRoute()
-const router = useRouter()
 const versionId = computed(() => String(route.params.versionId))
 
 const draft = ref<ProblemVersionDraft | null>(null)
@@ -37,13 +37,6 @@ const form = ref({
     memoryLimitKb: 262144,
     outputLimitBytes: 1048576
   } as RunLimits
-})
-
-const caseForm = ref({
-  ordinal: 1,
-  isSample: false,
-  input: '',
-  expected: ''
 })
 
 /* 内存与输出在界面上统一用 MB 输入，内部仍按 KiB / 字节存储（与数据库字段一致）。 */
@@ -108,8 +101,6 @@ function syncForm(value: ProblemVersionDraft) {
     checkerType: value.checkerType,
     limits: { ...value.limits }
   }
-  const nextOrdinal = Math.min(10, (value.cases.reduce((max, c) => Math.max(max, c.ordinal), 0) || 0) + 1)
-  caseForm.value.ordinal = nextOrdinal
 }
 
 onMounted(async () => {
@@ -153,44 +144,6 @@ async function save() {
   } finally {
     saving.value = false
   }
-}
-
-async function saveCase() {
-  if (!draft.value) return
-  if (!caseForm.value.input && !caseForm.value.expected) {
-    toast.warn('请至少填写输入或答案内容')
-    return
-  }
-  try {
-    await teacherApi.uploadCase(draft.value.id, {
-      ordinal: caseForm.value.ordinal,
-      isSample: caseForm.value.isSample,
-      kind: 'input',
-      content: caseForm.value.input
-    })
-    const value = await teacherApi.uploadCase(draft.value.id, {
-      ordinal: caseForm.value.ordinal,
-      isSample: caseForm.value.isSample,
-      kind: 'expected',
-      content: caseForm.value.expected
-    })
-    draft.value = value
-    caseForm.value.input = ''
-    caseForm.value.expected = ''
-    caseForm.value.ordinal = Math.min(10, caseForm.value.ordinal + 1)
-    toast.success(`测试点 #${value.cases.length} 已保存`)
-  } catch (e) {
-    toast.error('测试点保存失败', describeError(e))
-  }
-}
-
-function editCase(ordinal: number) {
-  caseForm.value.ordinal = ordinal
-  const target = draft.value?.cases.find((c) => c.ordinal === ordinal)
-  caseForm.value.isSample = target?.isSample ?? false
-  caseForm.value.input = ''
-  caseForm.value.expected = ''
-  toast.info('已选中测试点', `序号 #${ordinal}，重新填写内容即可覆盖`)
 }
 
 async function validateVersion() {
@@ -254,25 +207,23 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
 <template>
   <div class="page">
     <div class="crumb">
-      <button class="btn btn--ghost btn--sm" type="button" @click="router.push({ name: 'teacher-problems' })">
+      <RouterLink class="btn btn--ghost btn--sm" :to="{ name: 'teacher-problems' }">
         ← 返回题库管理
-      </button>
+      </RouterLink>
     </div>
 
     <div v-if="loading" class="stack">
-      <span class="skeleton" style="width: 36%; height: 24px" />
-      <span class="skeleton" style="height: 300px" />
+      <span class="skeleton sk-w-35 sk-h-24" />
+      <span class="skeleton sk-h-260" />
     </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>版本加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load()">重试</button>
-          </div>
+    <div v-else-if="error" class="alert alert--danger">
+      <span class="alert__icon">!</span>
+      <div class="stack stack--sm">
+        <strong>版本加载失败</strong>
+        <span>{{ error }}</span>
+        <div>
+          <button class="btn btn--sm" type="button" @click="load()">重试</button>
         </div>
       </div>
     </div>
@@ -283,7 +234,7 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
           <div class="row gap-8">
             <h1>{{ draft.problemTitle }}</h1>
             <span class="chip">v{{ draft.versionNo }}</span>
-            <StatusPill kind="version" :value="draft.status" />
+            <StateTag kind="version" :value="draft.status" />
           </div>
           <p class="page-head__sub">
             版本 ID <span class="mono">{{ draft.id }}</span> · revision
@@ -433,85 +384,12 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
         </div>
 
         <div class="stack">
-          <div class="card">
-            <div class="card__head">
-              <span class="card__title">测试点</span>
-              <span class="small muted">至少 1 个公开样例 + 1 个隐藏点</span>
-            </div>
-            <div class="card__body">
-              <div v-if="draft.cases.length === 0" class="alert alert--warn">
-                <span class="alert__icon">!</span>
-                <span>还没有测试点，无法发起校验。</span>
-              </div>
-              <table v-else class="table table--compact">
-                <thead>
-                  <tr>
-                    <th>序号</th>
-                    <th>类型</th>
-                    <th>输入</th>
-                    <th>答案</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="item in draft.cases" :key="item.id">
-                    <td class="mono">#{{ item.ordinal }}</td>
-                    <td>
-                      <span class="badge" :class="item.isSample ? 'badge--brand' : 'badge--neutral'">
-                        {{ item.isSample ? '公开样例' : '隐藏' }}
-                      </span>
-                    </td>
-                    <td class="mono small">{{ formatBytes(item.inputBytes) }}</td>
-                    <td class="mono small">{{ formatBytes(item.expectedBytes) }}</td>
-                    <td>
-                      <button
-                        class="btn btn--sm btn--ghost"
-                        type="button"
-                        :disabled="!editable"
-                        @click="editCase(item.ordinal)"
-                      >
-                        编辑
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-
-              <div class="case-form mt-12">
-                <div class="row gap-8">
-                  <label class="field" style="width: 110px">
-                    <span class="field__label">序号</span>
-                    <input
-                      v-model.number="caseForm.ordinal"
-                      class="input"
-                      type="number"
-                      min="1"
-                      max="10"
-                      :disabled="!editable"
-                    />
-                  </label>
-                  <label class="checkbox" style="margin-top: 20px">
-                    <input v-model="caseForm.isSample" type="checkbox" :disabled="!editable" />
-                    公开样例
-                  </label>
-                </div>
-                <label class="field mt-8">
-                  <span class="field__label">输入</span>
-                  <textarea v-model="caseForm.input" class="textarea textarea--code" rows="3" :readonly="!editable" />
-                </label>
-                <label class="field mt-8">
-                  <span class="field__label">期望输出</span>
-                  <textarea v-model="caseForm.expected" class="textarea textarea--code" rows="3" :readonly="!editable" />
-                </label>
-                <button class="btn btn--block mt-12" type="button" :disabled="!editable" @click="saveCase">
-                  保存测试点
-                </button>
-                <p class="field__hint mt-8">
-                  单文件保存：服务端校验大小与哈希后按内容摘要存为只读对象；文件路径由服务端生成。
-                </p>
-              </div>
-            </div>
-          </div>
+          <VersionCasesPanel
+            :version-id="draft.id"
+            :cases="draft.cases"
+            :editable="editable"
+            @updated="draft = $event"
+          />
 
           <div class="card">
             <div class="card__head">
@@ -583,10 +461,6 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
 </template>
 
 <style scoped>
-.crumb {
-  margin-bottom: 14px;
-}
-
 .editor-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
@@ -607,11 +481,6 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
   background: var(--surface-sunken);
   max-height: 420px;
   overflow: auto;
-}
-
-.case-form {
-  border-top: 1px dashed var(--border-strong);
-  padding-top: 12px;
 }
 
 .divider {

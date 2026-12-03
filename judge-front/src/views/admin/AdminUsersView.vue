@@ -2,14 +2,13 @@
 import { onMounted, ref } from 'vue'
 import { adminApi } from '@/api/client'
 import { describeError } from '@/api/http'
-import StatusPill from '@/components/StatusPill.vue'
-import EmptyState from '@/components/EmptyState.vue'
+import ListState from '@/components/ListState.vue'
+import PagerBar from '@/components/PagerBar.vue'
+import StateTag from '@/components/StateTag.vue'
+import { usePagedList } from '@/composables/usePagedList'
 import type { Role, UserSummary } from '@/api/types'
 import { toast } from '@/stores/toast'
 
-const users = ref<UserSummary[]>([])
-const loading = ref(true)
-const error = ref('')
 const showForm = ref(false)
 const creating = ref(false)
 const pendingId = ref<string | null>(null)
@@ -23,21 +22,12 @@ const form = ref({
 
 const roleLabel: Record<Role, string> = { STUDENT: '学生', TEACHER: '教师', ADMIN: '管理员' }
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    const result = await adminApi.users({ page: 1, size: 100 })
-    users.value = result.items
-  } catch (e) {
-    error.value = describeError(e)
-    users.value = []
-  } finally {
-    loading.value = false
-  }
-}
+const { page, size, total, rows: users, loading, error, load, setPage } = usePagedList<UserSummary>(
+  (p, s) => adminApi.users({ page: p, size: s }),
+  { size: 50 }
+)
 
-onMounted(load)
+onMounted(() => void load())
 
 async function createUser() {
   if (form.value.username.trim().length < 3) {
@@ -90,7 +80,7 @@ async function toggleStatus(user: UserSummary) {
         </p>
       </div>
       <div class="btn-row">
-        <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
+        <button class="btn btn--sm" type="button" :disabled="loading" @click="load()">刷新</button>
         <button class="btn btn--primary" type="button" @click="showForm = !showForm">
           {{ showForm ? '收起' : '创建账户' }}
         </button>
@@ -137,51 +127,42 @@ async function toggleStatus(user: UserSummary) {
       </div>
     </div>
 
-    <div class="card">
-      <div v-if="loading" class="stack" style="padding: 20px">
-        <span v-for="n in 4" :key="n" class="skeleton" style="height: 18px" />
-      </div>
-
-      <div v-else-if="error" class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>账户列表加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load">重试</button>
-          </div>
-        </div>
-      </div>
-
-      <EmptyState v-else-if="users.length === 0" title="还没有账户" hint="创建初始管理员与测试账户后再开始发布题目。" />
-
-      <div v-else class="table-wrap">
-        <table class="table">
+    <ListState
+      :loading="loading"
+      :error="error"
+      :empty="users.length === 0"
+      error-title="账户列表加载失败"
+      empty-title="还没有账户"
+      empty-hint="创建初始管理员与测试账户后再开始发布题目。"
+      @retry="load()"
+    >
+      <div class="table-wrap">
+        <table class="table table--qoj">
           <thead>
             <tr>
-              <th style="width: 90px">编号</th>
+              <th class="col-w-84 text-center">#</th>
               <th>姓名 / 登录名</th>
-              <th style="width: 110px">角色</th>
-              <th style="width: 110px">状态</th>
-              <th style="width: 130px"></th>
+              <th class="col-w-96 text-center">角色</th>
+              <th class="col-w-96 text-center">状态</th>
+              <th class="col-w-110 text-center">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="user in users" :key="user.id">
-              <td class="mono">{{ user.id }}</td>
+              <td class="mono small muted nowrap text-center">#{{ user.id }}</td>
               <td>
                 <div class="row gap-8">
                   <strong>{{ user.displayName }}</strong>
                   <span class="mono small faint">{{ user.username }}</span>
                 </div>
               </td>
-              <td>
-                <span class="badge" :class="user.role === 'ADMIN' ? 'badge--wa' : user.role === 'TEACHER' ? 'badge--brand' : 'badge--neutral'">
-                  {{ roleLabel[user.role] }}
-                </span>
+              <td class="text-center">
+                <StateTag kind="role" :value="user.role" />
               </td>
-              <td><StatusPill kind="account" :value="user.status" /></td>
-              <td>
+              <td class="text-center">
+                <StateTag kind="account" :value="user.status" />
+              </td>
+              <td class="text-center">
                 <button
                   class="btn btn--sm"
                   :class="{ 'btn--danger': user.status === 'ACTIVE' }"
@@ -196,6 +177,7 @@ async function toggleStatus(user: UserSummary) {
           </tbody>
         </table>
       </div>
-    </div>
+      <PagerBar :page="page" :size="size" :total="total" :disabled="loading" @change="setPage" />
+    </ListState>
   </div>
 </template>
