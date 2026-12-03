@@ -14,21 +14,26 @@
 
 ## 界面预览
 
-| 登录 | 做题工作台（题面 45% / 编辑器 55% / 结果在下方） |
+| 登录页（SEOJ 品牌 + 评测环境表） | 题库列表（QOJ 边框斑马纹表 + 数字分页） |
 | --- | --- |
-| ![登录](docs/screenshots/01-login.png) | ![工作台](docs/screenshots/02-workbench.png) |
+| ![登录](docs/screenshots/01-login.png) | ![题库](docs/screenshots/13-problems.png) |
 
-| 评测结果（阶段推进 + 逐点判定） | 考试入口（服务端倒计时） |
+| 题面页（限制胶囊 + 四标签页） | 做题工作台（题面 / 编辑器 / 结果分栏） |
 | --- | --- |
-| ![判定](docs/screenshots/03-verdict.png) | ![考试](docs/screenshots/04-exam.png) |
+| ![题面页](docs/screenshots/14-problem-view.png) | ![工作台](docs/screenshots/02-workbench.png) |
 
-| 题目版本编辑器（草稿 / 校验 / 发布） | 成绩汇总与发布 |
+| 提交详情（UOJ 概要表 + 测试点表） | 考试列表（进行中倒计时 / 已结束双表） |
 | --- | --- |
-| ![版本编辑器](docs/screenshots/05-version-editor.png) | ![成绩](docs/screenshots/06-grades.png) |
+| ![提交详情](docs/screenshots/03-verdict.png) | ![考试列表](docs/screenshots/15-exams-list.png) |
+
+| 教师题库管理（统一边框斑马纹表） | 成绩汇总与发布 |
+| --- | --- |
+| ![教师题库](docs/screenshots/16-teacher-problems.png) | ![成绩](docs/screenshots/06-grades.png) |
 
 ![评测运维](docs/screenshots/07-admin-ops.png)
 
-> 以上截图为早期联调参考图，最新界面已全面收敛至 SEOJ 品牌与 QOJ/Bootstrap 风格（见下方“UI 风格约定”一节）。
+> 以上截图均来自最新 SEOJ（QOJ / Bootstrap 蓝白实用风格）前端工程的真实运行结果（Mock 模式，1280×800 桌面视口，0 控制台报错）。
+> 本地已验证：`npm run typecheck`、`npm run lint`、`npm run test -- --run`（16/16）、`npm run build` 全部通过。
 
 ---
 
