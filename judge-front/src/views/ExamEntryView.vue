@@ -324,7 +324,6 @@ function openProblem(problemId: string) {
   justify-content: space-between;
   gap: 16px;
   padding: 16px 18px;
-  border-top: 2px solid var(--brand);
   flex-wrap: wrap;
 }
 
@@ -347,21 +346,21 @@ function openProblem(problemId: string) {
   gap: 1px;
   padding: 8px 14px;
   border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-table);
   min-width: 164px;
 }
 
 .exam-head__clock strong {
   font-size: 24px;
   letter-spacing: 0.01em;
-  color: var(--accent-strong);
+  color: var(--ink);
   line-height: 1.2;
 }
 
 .exam-head__clock--danger {
   background: var(--wa-soft);
-  border-color: #f6c0bf;
+  border-color: #f0bebe;
 }
 
 .exam-head__clock--danger strong {

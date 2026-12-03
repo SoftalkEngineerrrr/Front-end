@@ -72,84 +72,75 @@ function openProblem(row: ProblemSummary) {
 
 <template>
   <div class="page">
-    <header class="page-head">
-      <div class="row gap-12">
-        <h1>题库</h1>
-        <span class="badge badge--neutral mono">共 {{ total }} 题</span>
-      </div>
-      <div class="row gap-8">
-        <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
-      </div>
-    </header>
-
-    <div class="card">
-      <div class="toolbar">
-        <div class="diff-tabs" role="tablist" aria-label="按难度筛选">
-          <button
-            v-for="item in diffOptions"
-            :key="item.value"
-            type="button"
-            role="tab"
-            :aria-selected="difficulty === item.value"
-            class="diff-tab"
-            :class="{ 'diff-tab--active': difficulty === item.value }"
-            @click="difficulty = item.value"
-          >
-            {{ item.label }}
-          </button>
-        </div>
-
-        <span class="grow" />
-
-        <input
-          v-model="keyword"
-          class="input search-input"
-          type="search"
-          placeholder="搜索题号或题目名称…"
-          aria-label="搜索题目名称"
-        />
+    <div class="bar">
+      <div class="tabs bar__tabs" role="tablist" aria-label="按难度筛选">
+        <button
+          v-for="item in diffOptions"
+          :key="item.value"
+          type="button"
+          role="tab"
+          :aria-selected="difficulty === item.value"
+          class="tab"
+          :class="{ 'tab--active': difficulty === item.value }"
+          @click="difficulty = item.value"
+        >
+          {{ item.label }}
+        </button>
       </div>
 
-      <div v-if="loading" class="list-skeleton">
-        <div v-for="n in 6" :key="n" class="list-skeleton__row">
-          <span class="skeleton" style="width: 48px" />
-          <span class="skeleton" style="width: 38%" />
-          <span class="skeleton" style="width: 64px" />
-          <span class="skeleton" style="width: 14%" />
-        </div>
-      </div>
+      <span class="grow" />
 
-      <div v-else-if="error" class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>题目列表加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load">重试</button>
-          </div>
-        </div>
-      </div>
+      <span class="small muted mono">共 {{ total }} 题</span>
+      <input
+        v-model="keyword"
+        class="bili-search"
+        type="search"
+        placeholder="搜索题号或题目名称"
+        aria-label="搜索题目名称"
+      />
+      <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
+    </div>
 
+    <div v-if="loading" class="list-skeleton">
+      <div v-for="n in 6" :key="n" class="list-skeleton__row">
+        <span class="skeleton" style="width: 56px" />
+        <span class="skeleton" style="width: 40%" />
+        <span class="skeleton" style="width: 64px" />
+        <span class="skeleton" style="width: 14%" />
+      </div>
+    </div>
+
+    <div v-else-if="error" class="alert alert--danger mt-12">
+      <span class="alert__icon">!</span>
+      <div class="stack stack--sm">
+        <strong>题目列表加载失败</strong>
+        <span>{{ error }}</span>
+        <button class="btn btn--sm" type="button" @click="load">重试</button>
+      </div>
+    </div>
+
+    <div v-else-if="rows.length === 0" class="card mt-12">
       <EmptyState
-        v-else-if="rows.length === 0"
         title="没有符合条件的题目"
-        hint="可清空关键词或切换难度筛选；仅展示已校验公开的题目。"
+        hint="可清空关键词或切换难度筛选。"
       >
         <button class="btn btn--sm mt-8" type="button" @click="keyword = ''; difficulty = ''">重置筛选</button>
       </EmptyState>
+    </div>
 
-      <div v-else class="table-wrap">
-        <table class="table">
+    <template v-else>
+      <div class="table-wrap mt-12">
+        <table class="table table--bordered">
           <thead>
             <tr>
-              <th style="width: 78px">#</th>
+              <th style="width: 76px">#</th>
               <th>题目名称</th>
-              <th style="width: 88px">难度</th>
-              <th style="width: 76px">版本</th>
-              <th style="width: 82px">范围</th>
-              <th style="width: 110px">出题人</th>
-              <th style="width: 110px">更新时间</th>
-              <th style="width: 84px">操作</th>
+              <th style="width: 76px">难度</th>
+              <th style="width: 68px">版本</th>
+              <th style="width: 68px">范围</th>
+              <th style="width: 100px">出题人</th>
+              <th style="width: 112px">更新时间</th>
+              <th style="width: 72px">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -162,82 +153,70 @@ function openProblem(row: ProblemSummary) {
               </td>
               <td>
                 <span
-                  class="badge"
+                  class="diff"
                   :class="{
-                    'badge--ac': row.difficulty === 'EASY',
-                    'badge--ce': row.difficulty === 'MEDIUM',
-                    'badge--wa': row.difficulty === 'HARD'
+                    'diff--easy': row.difficulty === 'EASY',
+                    'diff--med': row.difficulty === 'MEDIUM',
+                    'diff--hard': row.difficulty === 'HARD'
                   }"
                 >
                   {{ DIFFICULTY_LABEL[row.difficulty] }}
                 </span>
               </td>
               <td class="mono small muted">v{{ row.currentVersionNo ?? '—' }}</td>
-              <td>
-                <span class="badge" :class="row.visibility === 'PUBLIC' ? 'badge--brand' : 'badge--neutral'">
-                  {{ row.visibility === 'PUBLIC' ? '公开' : '私有' }}
-                </span>
-              </td>
+              <td class="small muted">{{ row.visibility === 'PUBLIC' ? '公开' : '私有' }}</td>
               <td class="small muted">{{ row.ownerName }}</td>
-              <td class="small muted nowrap">{{ formatRelative(row.updatedAt) }}</td>
+              <td class="mono small muted nowrap">{{ formatRelative(row.updatedAt) }}</td>
               <td>
-                <button class="btn btn--sm btn--primary" type="button" @click.stop="openProblem(row)">
-                  做题
-                </button>
+                <button class="row-link" type="button" @click.stop="openProblem(row)">进入</button>
               </td>
             </tr>
           </tbody>
         </table>
-        <PagerBar :page="page" :size="size" :total="total" :disabled="loading" @change="page = $event" />
       </div>
-    </div>
+      <PagerBar :page="page" :size="size" :total="total" :disabled="loading" @change="page = $event" />
+    </template>
   </div>
 </template>
 
 <style scoped>
-.toolbar {
+.bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  background: var(--surface-sunken);
   border-bottom: 1px solid var(--border);
-  border-radius: var(--radius) var(--radius) 0 0;
   flex-wrap: wrap;
 }
 
-.diff-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.bar__tabs {
+  border-bottom: none;
 }
 
-.diff-tab {
+.bili-search {
+  width: 220px;
+  height: 30px;
+  padding: 0 10px;
   border: 1px solid transparent;
-  background: transparent;
-  padding: 4px 10px;
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ink-muted);
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
-}
-
-.diff-tab:hover {
   background: var(--bg-subtle);
   color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  transition: background 0.1s ease, border-color 0.1s ease;
 }
 
-.diff-tab--active {
-  background: var(--brand-soft);
-  border-color: var(--brand-line);
-  color: var(--brand-strong);
-  font-weight: 600;
+.bili-search::placeholder {
+  color: var(--ink-faint);
 }
 
-.search-input {
-  max-width: 240px;
-  height: 30px;
+.bili-search:hover {
+  background: #e9ebee;
+}
+
+.bili-search:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: var(--border-strong);
 }
 
 .prob-row {
@@ -250,12 +229,32 @@ function openProblem(row: ProblemSummary) {
   padding: 0;
   text-align: left;
   font-size: 13.5px;
-  font-weight: 600;
-  color: var(--brand-strong);
+  font-weight: 500;
+  color: var(--link);
 }
 
 .title-link:hover {
-  color: var(--brand);
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
+.diff {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.diff--easy { color: var(--ac); }
+.diff--med { color: var(--ce); }
+.diff--hard { color: var(--wa); }
+
+.row-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--link);
+}
+
+.row-link:hover {
   text-decoration: underline;
 }
 
@@ -263,7 +262,7 @@ function openProblem(row: ProblemSummary) {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 14px;
+  padding: 20px 0;
 }
 
 .list-skeleton__row {

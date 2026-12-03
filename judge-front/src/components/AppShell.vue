@@ -52,12 +52,6 @@ const roleLabel = computed(() => {
   }
 })
 
-const avatarClass = computed(() => {
-  if (auth.role === 'ADMIN') return 'user__avatar--admin'
-  if (auth.role === 'TEACHER') return 'user__avatar--teacher'
-  return 'user__avatar--student'
-})
-
 const isActive = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 
 async function onLogout() {
@@ -77,8 +71,8 @@ function goHome() {
     <header class="shell__nav">
       <div class="shell__nav-inner" :class="{ 'shell__nav-inner--flush': flush }">
         <button class="brand" type="button" @click="goHome">
-          <span class="brand__badge" aria-hidden="true">OJ</span>
-          <span class="brand__name">在线编程评测</span>
+          <span class="brand__logo"><span class="brand__q">Q</span>OJ</span>
+          <span class="brand__name">编程评测</span>
         </button>
 
         <nav class="nav" aria-label="主导航">
@@ -107,12 +101,12 @@ function goHome() {
 
         <div class="shell__right">
           <span v-if="USE_MOCK" class="mock-tag" title="当前为内置 Mock 数据，未连接后端">
-            MOCK
+            Mock
           </span>
 
           <div class="user">
             <button class="user__btn" type="button" @click="menuOpen = !menuOpen">
-              <span class="user__avatar" :class="avatarClass" aria-hidden="true">
+              <span class="user__avatar" aria-hidden="true">
                 {{ auth.displayName.slice(0, 1) || '?' }}
               </span>
               <span class="user__name">{{ auth.displayName }}</span>
@@ -129,7 +123,7 @@ function goHome() {
                 我的提交记录
               </RouterLink>
               <RouterLink v-else to="/teacher/problems" class="user__menu-item" @click="menuOpen = false">
-                进入教学管理
+                教学管理
               </RouterLink>
               <button class="user__menu-item user__menu-item--danger" type="button" @click="onLogout">
                 退出登录
@@ -147,10 +141,10 @@ function goHome() {
     <footer v-if="!flush" class="shell__foot">
       <div class="shell__foot-inner">
         <span>在线编程评测与考试平台</span>
-        <span class="foot-sep">·</span>
-        <span class="mono">C++17 / C11 / Python 3 / Java 17</span>
-        <span class="foot-sep">·</span>
-        <span>服务端时间裁决 · 隔离沙箱评测</span>
+        <span class="foot-sep">|</span>
+        <span class="mono">C++17 · C11 · Python 3 · Java 17</span>
+        <span class="foot-sep">|</span>
+        <span>服务端时间裁决</span>
       </div>
     </footer>
   </div>
@@ -161,26 +155,26 @@ function goHome() {
   display: flex;
   flex-direction: column;
   min-height: 100%;
+  background: var(--bg);
 }
 
 .shell__nav {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--surface);
-  border-top: 2px solid var(--accent);
+  background: #ffffff;
   border-bottom: 1px solid var(--border);
-  box-shadow: 0 1px 2px rgba(24, 25, 28, 0.03);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .shell__nav-inner {
   max-width: var(--page-max);
   margin: 0 auto;
-  height: calc(var(--nav-h) - 2px);
+  height: var(--nav-h);
   padding: 0 20px;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 20px;
 }
 
 .shell__nav-inner--flush {
@@ -202,8 +196,8 @@ function goHome() {
 
 .brand {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 6px;
   background: none;
   border: none;
   padding: 0;
@@ -211,32 +205,29 @@ function goHome() {
   flex: none;
 }
 
-.brand__badge {
-  display: inline-grid;
-  place-items: center;
-  height: 24px;
-  padding: 0 7px;
-  border-radius: 4px;
-  background: var(--accent);
-  color: #fff;
+.brand__logo {
   font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.brand__q {
+  color: var(--accent);
 }
 
 .brand__name {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: var(--ink);
-  letter-spacing: -0.01em;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
 }
 
 .nav {
   display: flex;
   align-items: stretch;
   height: 100%;
-  gap: 2px;
+  gap: 4px;
   overflow-x: auto;
   flex: 1 1 auto;
   scrollbar-width: none;
@@ -249,7 +240,7 @@ function goHome() {
 .nav__sep {
   align-self: center;
   width: 1px;
-  height: 16px;
+  height: 14px;
   background: var(--border);
   margin: 0 6px;
   flex: none;
@@ -259,13 +250,13 @@ function goHome() {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 0 11px;
-  color: var(--ink-soft);
+  padding: 0 10px;
+  color: var(--ink);
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   text-decoration: none;
-  transition: color 0.12s ease;
+  transition: color 0.1s ease;
 }
 
 .nav__link:hover {
@@ -286,7 +277,6 @@ function goHome() {
   bottom: 0;
   height: 2px;
   background: var(--brand);
-  border-radius: 2px 2px 0 0;
 }
 
 .shell__right {
@@ -299,13 +289,10 @@ function goHome() {
 .mock-tag {
   padding: 2px 6px;
   border-radius: 3px;
-  background: var(--ce-soft);
-  border: 1px solid #f5d896;
-  color: #9e6200;
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-size: 11px;
 }
 
 .user {
@@ -319,14 +306,12 @@ function goHome() {
   padding: 3px 8px 3px 4px;
   background: none;
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
 }
 
 .user__btn:hover {
-  border-color: var(--border);
-  background: var(--bg);
+  background: var(--bg-subtle);
 }
 
 .user__avatar {
@@ -335,41 +320,22 @@ function goHome() {
   width: 26px;
   height: 26px;
   border-radius: 50%;
+  background: var(--bg-subtle);
+  color: var(--ink);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   flex: none;
-}
-
-.user__avatar--student {
-  background: var(--brand-soft);
-  color: var(--brand-strong);
-  border: 1px solid var(--brand-line);
-}
-
-.user__avatar--teacher {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  border: 1px solid var(--accent-line);
-}
-
-.user__avatar--admin {
-  background: var(--ink);
-  color: #fff;
-  border: 1px solid var(--ink);
 }
 
 .user__name {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ink);
 }
 
 .user__role {
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: var(--bg-subtle);
-  color: var(--ink-muted);
-  font-size: 11px;
+  font-size: 11.5px;
+  color: var(--ink-faint);
 }
 
 .user__caret {
@@ -382,7 +348,7 @@ function goHome() {
   right: 0;
   top: calc(100% + 6px);
   width: 192px;
-  background: var(--surface);
+  background: #ffffff;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
@@ -417,8 +383,8 @@ function goHome() {
 }
 
 .user__menu-item:hover {
-  background: var(--bg);
-  color: var(--brand);
+  background: var(--bg-subtle);
+  color: var(--ink);
   text-decoration: none;
 }
 
@@ -433,7 +399,7 @@ function goHome() {
 
 .shell__foot {
   border-top: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-sunken);
 }
 
 .shell__foot-inner {
@@ -449,7 +415,7 @@ function goHome() {
 }
 
 .foot-sep {
-  color: var(--border-strong);
+  color: var(--border);
 }
 
 @media (max-width: 900px) {

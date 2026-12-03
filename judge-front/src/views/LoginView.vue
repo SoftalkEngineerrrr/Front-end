@@ -22,8 +22,8 @@ const demoAccounts: { label: string; username: string; role: string }[] = [
 ]
 
 const compilers = [
-  { lang: 'C++17', cmd: 'g++ -O2 -std=c++17', note: '默认推荐，含标准库' },
-  { lang: 'C11', cmd: 'gcc -O2 -std=c11 -lm', note: '标准 C 语言环境' },
+  { lang: 'C++17', cmd: 'g++ -O2 -std=c++17', note: '推荐，含标准库' },
+  { lang: 'C11', cmd: 'gcc -O2 -std=c11 -lm', note: '标准 C 环境' },
   { lang: 'Python 3', cmd: 'python3 -I', note: '隔离模式执行' },
   { lang: 'Java 17', cmd: 'javac / java -Xmx', note: '主类名需为 Main' }
 ]
@@ -59,80 +59,50 @@ async function onSubmit() {
     <header class="portal__bar">
       <div class="portal__bar-inner">
         <div class="portal__brand">
-          <span class="portal__badge">OJ</span>
-          <strong>在线编程评测与考试平台</strong>
+          <span class="portal__logo"><span class="portal__q">Q</span>OJ</span>
+          <span class="portal__sub">在线编程评测与考试平台</span>
         </div>
-        <div class="portal__bar-meta">
-          <span v-if="USE_MOCK" class="badge badge--ce mono">MOCK 演示模式</span>
-          <span v-else class="badge badge--brand mono">LIVE 评测环境</span>
-        </div>
+        <span class="small muted mono">{{ USE_MOCK ? 'Mock 模式' : '在线评测环境' }}</span>
       </div>
     </header>
 
     <main class="portal__main">
       <section class="portal__info">
-        <div class="card">
-          <div class="card__head">
-            <span class="card__title">
-              <span class="title-bar" aria-hidden="true" />
-              评测环境与编译器说明
-            </span>
-            <span class="small muted mono">Sandbox Isolated</span>
-          </div>
-          <div class="table-wrap">
-            <table class="table table--compact">
-              <thead>
-                <tr>
-                  <th style="width: 96px">语言</th>
-                  <th>编译 / 运行命令</th>
-                  <th>说明</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="item in compilers" :key="item.lang">
-                  <td class="strong">{{ item.lang }}</td>
-                  <td class="mono small">{{ item.cmd }}</td>
-                  <td class="small muted">{{ item.note }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+        <h2 class="sec-title">评测环境与编译器</h2>
+        <div class="table-wrap">
+          <table class="table table--bordered table--compact">
+            <thead>
+              <tr>
+                <th style="width: 96px">语言</th>
+                <th>编译 / 运行命令</th>
+                <th>备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in compilers" :key="item.lang">
+                <td class="strong">{{ item.lang }}</td>
+                <td class="mono small">{{ item.cmd }}</td>
+                <td class="small muted">{{ item.note }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
-        <div class="card mt-12">
-          <div class="card__head">
-            <span class="card__title">
-              <span class="title-bar title-bar--pink" aria-hidden="true" />
-              使用与考试规则
-            </span>
-          </div>
-          <div class="card__body">
-            <ul class="notice-list">
-              <li>
-                <span class="notice-tag">账号</span>
-                <span>系统仅限校内课程使用，账号由管理员统一开通，不开放公开注册。</span>
-              </li>
-              <li>
-                <span class="notice-tag">评测</span>
-                <span>源码上限 64 KB；提交进入异步队列后在隔离环境中编译与运行，支持 AC / WA / CE / TLE / MLE / RE / OLE 判定。</span>
-              </li>
-              <li>
-                <span class="notice-tag">考试</span>
-                <span>开考与截止一律以服务端时间为准；考试期间按 VERDICT_ONLY 策略反馈最终判定，不泄露隐藏测试点。</span>
-              </li>
-            </ul>
-          </div>
-        </div>
+        <h2 class="sec-title mt-24">使用说明</h2>
+        <ul class="notice-list">
+          <li>系统仅限校内课程使用，账号由管理员统一分配，不开放公开注册。</li>
+          <li>源码上限 64 KB；提交进入异步队列后在隔离沙箱中编译与运行，支持 AC / WA / CE / TLE / MLE / RE / OLE 判定。</li>
+          <li>考试开考与截止一律以服务端时间为准；考试期间按 VERDICT_ONLY 策略仅反馈最终判定，不泄露隐藏测试点。</li>
+        </ul>
       </section>
 
       <section class="portal__login">
-        <div class="login-box card">
-          <div class="login-box__tabs">
-            <span class="login-box__tab login-box__tab--active">密码登录</span>
-            <span class="small faint">仅限已分配账户</span>
+        <div class="login-box">
+          <div class="login-box__head">
+            <h2>账号登录</h2>
           </div>
 
-          <form class="stack login-box__form" @submit.prevent="onSubmit">
+          <form class="stack" @submit.prevent="onSubmit">
             <label class="field">
               <span class="field__label">登录名</span>
               <input
@@ -140,7 +110,7 @@ async function onSubmit() {
                 class="input"
                 name="username"
                 autocomplete="username"
-                placeholder="请输入学号 / 工号 / 用户名"
+                placeholder="学号 / 工号 / 用户名"
                 :aria-invalid="Boolean(usernameError)"
               />
               <span v-if="usernameError" class="field__error">{{ usernameError }}</span>
@@ -165,14 +135,12 @@ async function onSubmit() {
 
             <button class="btn btn--primary btn--lg btn--block" type="submit" :disabled="!canSubmit || auth.pending">
               <span v-if="auth.pending" class="spinner" aria-hidden="true" />
-              {{ auth.pending ? '正在验证…' : '登 录' }}
+              {{ auth.pending ? '正在登录…' : '登录' }}
             </button>
           </form>
 
           <div v-if="USE_MOCK" class="login-box__demo">
-            <div class="row row--between">
-              <span class="small muted">快捷填充（Mock 密码 <code>demo1234</code>）</span>
-            </div>
+            <span class="small muted">快捷填充（Mock 密码 <code>demo1234</code>）</span>
             <div class="demo-grid">
               <button
                 v-for="item in demoAccounts"
@@ -183,20 +151,19 @@ async function onSubmit() {
               >
                 <strong>{{ item.label }}</strong>
                 <span class="mono">{{ item.username }}</span>
-                <small>{{ item.role }}</small>
               </button>
             </div>
           </div>
 
-          <p class="login-box__note small faint">
-            登录失败不区分账户不存在与密码错误；如忘记密码请联系管理员重置。
+          <p class="small faint">
+            登录失败不区分账户不存在与密码错误；忘记密码请联系管理员。
           </p>
         </div>
       </section>
     </main>
 
     <footer class="portal__foot">
-      <span>在线编程评测与考试平台 · 课程练习与机试系统</span>
+      <span>在线编程评测与考试平台</span>
     </footer>
   </div>
 </template>
@@ -206,19 +173,19 @@ async function onSubmit() {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: #ffffff;
 }
 
 .portal__bar {
-  background: var(--surface);
-  border-top: 2px solid var(--accent);
+  background: #ffffff;
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .portal__bar-inner {
   max-width: 1020px;
   margin: 0 auto;
-  height: 54px;
+  height: 52px;
   padding: 0 20px;
   display: flex;
   align-items: center;
@@ -228,27 +195,25 @@ async function onSubmit() {
 
 .portal__brand {
   display: flex;
-  align-items: center;
-  gap: 9px;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.portal__badge {
-  display: inline-grid;
-  place-items: center;
-  height: 24px;
-  padding: 0 7px;
-  border-radius: 4px;
-  background: var(--accent);
-  color: #fff;
+.portal__logo {
   font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.03em;
 }
 
-.portal__brand strong {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
+.portal__q {
+  color: var(--accent);
+}
+
+.portal__sub {
+  font-size: 13.5px;
+  color: var(--ink-muted);
 }
 
 .portal__main {
@@ -256,85 +221,48 @@ async function onSubmit() {
   width: 100%;
   max-width: 1020px;
   margin: 0 auto;
-  padding: 36px 20px 48px;
+  padding: 40px 20px 56px;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) 360px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.35fr) 348px;
+  gap: 32px;
   align-items: start;
 }
 
-.title-bar {
-  width: 3px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--brand);
-  display: inline-block;
-}
-
-.title-bar--pink {
-  background: var(--accent);
+.sec-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 10px;
 }
 
 .notice-list {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.notice-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  font-size: 12.5px;
+  gap: 7px;
+  font-size: 13px;
   color: var(--ink-soft);
-  line-height: 1.6;
-}
-
-.notice-tag {
-  flex: none;
-  padding: 1px 6px;
-  margin-top: 2px;
-  border-radius: 3px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  color: var(--ink-muted);
-  font-size: 11px;
-  font-weight: 600;
+  line-height: 1.65;
 }
 
 .login-box {
+  border: 1px solid var(--border-table);
+  border-radius: var(--radius);
   padding: 20px;
+  background: #ffffff;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
-.login-box__tabs {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+.login-box__head {
   border-bottom: 1px solid var(--border);
   padding-bottom: 10px;
 }
 
-.login-box__tab {
-  position: relative;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.login-box__tab--active::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -11px;
-  height: 2px;
-  background: var(--brand);
+.login-box__head h2 {
+  font-size: 15.5px;
 }
 
 .login-box__demo {
@@ -354,18 +282,18 @@ async function onSubmit() {
 .demo-chip {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   padding: 7px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   text-align: left;
-  transition: border-color 0.12s ease, background 0.12s ease;
+  transition: background 0.1s ease, border-color 0.1s ease;
 }
 
 .demo-chip:hover {
-  border-color: var(--brand);
-  background: var(--brand-soft);
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
 }
 
 .demo-chip strong {
@@ -375,21 +303,12 @@ async function onSubmit() {
 
 .demo-chip span {
   font-size: 11.5px;
-  color: var(--brand-strong);
-}
-
-.demo-chip small {
-  font-size: 10.5px;
-  color: var(--ink-faint);
-}
-
-.login-box__note {
-  line-height: 1.5;
+  color: var(--link);
 }
 
 .portal__foot {
   border-top: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-sunken);
   padding: 12px 20px;
   text-align: center;
   font-size: 12px;

@@ -13,27 +13,6 @@ type Kind = 'submission' | 'exam' | 'version' | 'paper' | 'account'
 
 const props = defineProps<{ kind: Kind; value: string }>()
 
-const TONE: Record<string, string> = {
-  QUEUED: 'badge--neutral',
-  RUNNING: 'badge--brand',
-  RETRY_WAIT: 'badge--ce',
-  FINISHED: 'badge--ac',
-  FAILED: 'badge--sys',
-
-  DRAFT: 'badge--neutral',
-  SCHEDULED: 'badge--brand',
-  GRADING: 'badge--ce',
-  CLOSED: 'badge--neutral',
-  CANCELED: 'badge--wa',
-
-  VALIDATING: 'badge--ce',
-  READY: 'badge--ac',
-
-  SEALED: 'badge--brand',
-  ACTIVE: 'badge--ac',
-  DISABLED: 'badge--wa'
-}
-
 const label = computed(() => {
   if (props.kind === 'submission') {
     return SUBMISSION_STATUS_LABEL[props.value as SubmissionStatus] ?? props.value
@@ -50,33 +29,59 @@ const label = computed(() => {
   return props.value === 'DISABLED' ? '已停用' : '正常'
 })
 
-const toneClass = computed(() => {
-  if (props.kind === 'exam' && props.value === 'RUNNING') return 'badge--accent'
-  return TONE[props.value] ?? 'badge--neutral'
+const styleClass = computed(() => {
+  if (props.kind === 'exam' && props.value === 'RUNNING') return 'st--live'
+  if (['RUNNING', 'SCHEDULED', 'SEALED'].includes(props.value)) return 'st--blue'
+  if (['READY', 'ACTIVE'].includes(props.value)) return 'st--green'
+  if (['RETRY_WAIT', 'GRADING', 'VALIDATING'].includes(props.value)) return 'st--amber'
+  if (['FAILED', 'CANCELED', 'DISABLED'].includes(props.value)) return 'st--red'
+  return 'st--muted'
 })
-
-const pulsing = computed(() => ['QUEUED', 'RUNNING', 'VALIDATING', 'GRADING'].includes(props.value))
 </script>
 
 <template>
-  <span class="badge" :class="toneClass">
-    <span class="dot" :class="{ 'dot--pulse': pulsing }" aria-hidden="true" />
-    {{ label }}
-  </span>
+  <span class="st" :class="styleClass">{{ label }}</span>
 </template>
 
 <style scoped>
-.dot--pulse {
-  animation: pulse 1.4s ease-in-out infinite;
+.st {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.25;
-  }
+.st--live {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.st--blue {
+  color: var(--link);
+  font-weight: 500;
+}
+
+.st--green {
+  color: var(--ac);
+  font-weight: 500;
+}
+
+.st--amber {
+  color: var(--ce);
+  font-weight: 500;
+}
+
+.st--red {
+  color: var(--wa);
+  font-weight: 500;
+}
+
+.st--muted {
+  color: var(--ink-muted);
 }
 </style>

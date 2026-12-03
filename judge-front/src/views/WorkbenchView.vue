@@ -1125,9 +1125,9 @@ onMounted(loadAll)
 }
 
 .rail__item--active {
-  background: var(--brand-soft);
-  border-color: var(--brand-line);
-  color: var(--brand-strong);
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -1199,10 +1199,10 @@ onMounted(loadAll)
 }
 
 .catalog__cat--active {
-  background: var(--brand-soft);
-  border-color: var(--brand-line);
-  color: var(--brand-strong);
-  font-weight: 650;
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .catalog__cat-icon {
@@ -1387,9 +1387,9 @@ onMounted(loadAll)
   align-items: baseline;
   gap: 6px;
   padding: 3px 10px;
-  border: 1px solid var(--accent-line);
+  border: 1px solid var(--border-table);
   border-radius: var(--radius-sm);
-  background: var(--accent-soft);
+  background: var(--surface-sunken);
 }
 
 .wb__countdown strong {
@@ -1400,7 +1400,7 @@ onMounted(loadAll)
 
 .wb__countdown--danger {
   background: var(--wa-soft);
-  border-color: #f6c0bf;
+  border-color: #f0bebe;
 }
 
 .wb__countdown--danger strong {
@@ -1482,9 +1482,8 @@ onMounted(loadAll)
 .score-pill {
   padding: 2px 7px;
   border-radius: 3px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
-  color: var(--accent-strong);
+  background: var(--bg-subtle);
+  color: var(--ink-soft);
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;

@@ -63,126 +63,126 @@ function openDetail(row: SubmissionListItem) {
 
 <template>
   <div class="page">
-    <header class="page-head">
-      <div class="row gap-12">
-        <h1>提交记录</h1>
-        <span class="badge badge--ac mono">本页 AC {{ summary.ok }}</span>
-        <span v-if="summary.running > 0" class="badge badge--brand mono">评测中 {{ summary.running }}</span>
+    <div class="bar">
+      <div class="tabs bar__tabs">
+        <button
+          v-for="item in [
+            { value: '', label: '全部提交' },
+            { value: 'PRACTICE', label: '练习' },
+            { value: 'EXAM', label: '考试' }
+          ]"
+          :key="item.value"
+          class="tab"
+          :class="{ 'tab--active': context === item.value }"
+          type="button"
+          @click="context = item.value as '' | 'PRACTICE' | 'EXAM'"
+        >
+          {{ item.label }}
+        </button>
       </div>
+
+      <span class="grow" />
+
+      <span class="small muted mono">
+        本页 AC <strong class="ac-num">{{ summary.ok }}</strong>
+        <template v-if="summary.running > 0"> · 评测中 {{ summary.running }}</template>
+      </span>
+
+      <select v-model="status" class="select status-select" aria-label="按状态筛选">
+        <option value="">全部状态</option>
+        <option v-for="(label, key) in SUBMISSION_STATUS_LABEL" :key="key" :value="key">{{ label }}</option>
+      </select>
+
       <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
-    </header>
+    </div>
 
-    <div class="card">
-      <div class="toolbar">
-        <div class="tabs sub-tabs">
-          <button
-            v-for="item in [
-              { value: '', label: '全部提交' },
-              { value: 'PRACTICE', label: '练习' },
-              { value: 'EXAM', label: '考试' }
-            ]"
-            :key="item.value"
-            class="tab"
-            :class="{ 'tab--active': context === item.value }"
-            type="button"
-            @click="context = item.value as '' | 'PRACTICE' | 'EXAM'"
-          >
-            {{ item.label }}
-          </button>
-        </div>
+    <div v-if="loading" class="skeleton-wrap">
+      <span v-for="n in 6" :key="n" class="skeleton" style="width: 100%" />
+    </div>
 
-        <span class="grow" />
-
-        <select v-model="status" class="select status-select" aria-label="按状态筛选">
-          <option value="">全部状态</option>
-          <option v-for="(label, key) in SUBMISSION_STATUS_LABEL" :key="key" :value="key">{{ label }}</option>
-        </select>
+    <div v-else-if="error" class="alert alert--danger mt-12">
+      <span class="alert__icon">!</span>
+      <div class="stack stack--sm">
+        <strong>提交列表加载失败</strong>
+        <span>{{ error }}</span>
+        <button class="btn btn--sm" type="button" @click="load">重试</button>
       </div>
+    </div>
 
-      <div v-if="loading" class="skeleton-wrap">
-        <span v-for="n in 6" :key="n" class="skeleton" style="width: 100%" />
-      </div>
-
-      <div v-else-if="error" class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>提交列表加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load">重试</button>
-          </div>
-        </div>
-      </div>
-
+    <div v-else-if="rows.length === 0" class="card mt-12">
       <EmptyState
-        v-else-if="rows.length === 0"
         title="还没有提交记录"
         hint="前往题库选择题目并提交代码后，可在此查看实时评测状态与结果。"
       >
         <RouterLink class="btn btn--sm btn--primary mt-8" to="/problems">去题库</RouterLink>
       </EmptyState>
-
-      <template v-else>
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr>
-                <th style="width: 90px">#</th>
-                <th>题目</th>
-                <th style="width: 190px">来源</th>
-                <th style="width: 112px">状态</th>
-                <th style="width: 168px">判定结果</th>
-                <th style="width: 168px">提交时间</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in rows" :key="row.id" class="clickable" @click="openDetail(row)">
-                <td class="mono muted">#{{ row.id }}</td>
-                <td>
-                  <span class="title-link">{{ row.problemTitle }}</span>
-                </td>
-                <td>
-                  <span v-if="row.examTitle" class="badge badge--accent">{{ row.examTitle }}</span>
-                  <span v-else class="badge badge--neutral">
-                    {{ row.contextType === 'VALIDATION' ? '题目校验' : '公开练习' }}
-                  </span>
-                </td>
-                <td><StatusPill kind="submission" :value="row.status" /></td>
-                <td>
-                  <VerdictBadge :verdict="row.verdict" size="sm" :placeholder="SUBMISSION_STATUS_LABEL[row.status]" />
-                </td>
-                <td class="mono small muted nowrap">{{ formatDateTime(row.acceptedAt) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <PagerBar :page="page" :size="size" :total="total" :disabled="loading" @change="page = $event" />
-      </template>
     </div>
+
+    <template v-else>
+      <div class="table-wrap mt-12">
+        <table class="table table--bordered">
+          <thead>
+            <tr>
+              <th style="width: 84px">#</th>
+              <th>题目</th>
+              <th style="width: 220px">来源</th>
+              <th style="width: 96px">状态</th>
+              <th style="width: 170px">判定结果</th>
+              <th style="width: 164px">提交时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id" class="clickable" @click="openDetail(row)">
+              <td class="mono muted">#{{ row.id }}</td>
+              <td>
+                <span class="title-link">{{ row.problemTitle }}</span>
+              </td>
+              <td class="small">
+                <span v-if="row.examTitle" class="exam-src">{{ row.examTitle }}</span>
+                <span v-else class="muted">{{ row.contextType === 'VALIDATION' ? '题目校验' : '公开练习' }}</span>
+              </td>
+              <td><StatusPill kind="submission" :value="row.status" /></td>
+              <td>
+                <VerdictBadge :verdict="row.verdict" size="sm" :placeholder="SUBMISSION_STATUS_LABEL[row.status]" />
+              </td>
+              <td class="mono small muted nowrap">{{ formatDateTime(row.acceptedAt) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <PagerBar :page="page" :size="size" :total="total" :disabled="loading" @change="page = $event" />
+    </template>
   </div>
 </template>
 
 <style scoped>
-.toolbar {
+.bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 14px;
-  background: var(--surface-sunken);
   border-bottom: 1px solid var(--border);
-  border-radius: var(--radius) var(--radius) 0 0;
   flex-wrap: wrap;
 }
 
-.sub-tabs {
+.bar__tabs {
   border-bottom: none;
 }
 
+.ac-num {
+  color: var(--ac);
+}
+
 .status-select {
-  max-width: 148px;
+  width: 126px;
   height: 28px;
-  margin: 6px 0;
   font-size: 12.5px;
+  background: var(--bg-subtle);
+  border-color: transparent;
+}
+
+.status-select:focus {
+  background: #ffffff;
+  border-color: var(--border-strong);
 }
 
 .clickable {
@@ -190,19 +190,23 @@ function openDetail(row: SubmissionListItem) {
 }
 
 .title-link {
-  font-weight: 600;
-  color: var(--brand-strong);
+  font-weight: 500;
+  color: var(--link);
 }
 
 .clickable:hover .title-link {
-  color: var(--brand);
+  color: var(--link-hover);
   text-decoration: underline;
+}
+
+.exam-src {
+  color: var(--ink-soft);
 }
 
 .skeleton-wrap {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px 14px;
+  padding: 20px 0;
 }
 </style>
