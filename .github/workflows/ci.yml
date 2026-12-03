@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  typecheck-and-build:
-    name: Typecheck & Production Build
+  verify-and-build:
+    name: Typecheck, Lint, Test & Build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -37,6 +37,12 @@ jobs:
 
       - name: Run TypeScript typecheck
         run: npm run typecheck
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm run test -- --run
 
       - name: Run production build
         run: npm run build
