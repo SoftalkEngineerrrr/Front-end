@@ -245,13 +245,13 @@ const html = computed(() => {
   border-radius: 3px;
   padding: 1px 5px;
   font-size: 12.5px;
-  color: #0077a8;
+  color: var(--brand-strong);
 }
 
 .markdown :deep(.md-math) {
   font-family: var(--font-mono);
   font-size: 12.8px;
-  color: #18191c;
+  color: var(--ink);
   white-space: nowrap;
 }
 

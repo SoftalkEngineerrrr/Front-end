@@ -1,47 +1,65 @@
 /* ============================================================
-   QOJ.ac × Bilibili 真实配色与实用排版基线
-   - 画布：纯白 #FFFFFF 为主（告别灰底套白卡的 SaaS/AI 模板感）
-   - 灰阶：B 站中性灰（#18191C / #61666D / #9499A0 / #F1F2F3 / #E3E5E7）
-   - 表格与链接：QOJ / Bootstrap 经典高对比边框表（#DEE2E6）与蓝链（#0066CC）
-   - 强调色极度克制：天蓝 #00AEEC 仅用于主按钮与激活指示，樱花粉 #FB7299 仅用于品牌标与进行中实心角标
+   SEOJ · QOJ / Bootstrap 蓝白实用排版基线
+   - 画布与容器：纯白 #FFFFFF 画布，居中内容容器 max-width 1140px
+   - 单一主色：Bootstrap 蓝 #007BFF（悬停 #0069D9），链接统一 #007BFF
+   - 强调色克制：洋红/粉 #E83E8C 仅用于“进行中”考试状态标记
+   - 表格规范：全站统一边框 + 斑马纹（#F2F2F2 / #FFFFFF），白底表头，紧凑行高
+   - 判定色：QOJ / UOJ 高对比纯文字色（AC/WA/CE/TLE/MLE/RE/OLE/SYSTEM_ERROR）
    ============================================================ */
 
 :root {
   --bg: #ffffff;
-  --bg-subtle: #f1f2f3;
+  --bg-subtle: #f1f3f5;
   --surface: #ffffff;
   --surface-sunken: #f8f9fa;
-  --border: #e3e5e7;
+  --border: #dee2e6;
   --border-table: #dee2e6;
-  --border-strong: #c9ccd0;
+  --border-cell: #dee2e6;
+  --border-strong: #ced4da;
+  --border-hover: #adb5bd;
 
-  --ink: #18191c;
-  --ink-soft: #3c4043;
-  --ink-muted: #61666d;
-  --ink-faint: #9499a0;
+  --row-stripe: #f2f2f2;
+  --row-hover: #e9ecef;
+  --selection-bg: #cce5ff;
 
-  /* 链接蓝（QOJ 经典可读蓝）与主操作天蓝（B 站主按钮） */
-  --link: #0066cc;
-  --link-hover: #004c99;
-  --brand: #00aeec;
-  --brand-strong: #008ac5;
-  --brand-hover: #009bd4;
-  --brand-soft: #f0f9fe;
-  --brand-line: #b8e4f9;
+  --ink: #212529;
+  --ink-soft: #343a40;
+  --ink-muted: #6c757d;
+  --ink-faint: #868e96;
+  --on-accent: #ffffff;
 
-  /* B 站樱花粉：仅用于品牌标识与直播/进行中实心角标 */
-  --accent: #fb7299;
-  --accent-strong: #e8527d;
-  --accent-soft: #fff5f8;
-  --accent-line: #ffd6e2;
+  /* 统一主色与链接色（QOJ / Bootstrap 蓝） */
+  --link: #007bff;
+  --link-hover: #0056b3;
+  --brand: #007bff;
+  --brand-hover: #0069d9;
+  --brand-strong: #0056b3;
+  --brand-soft: #e7f1ff;
+  --brand-line: #b8daff;
 
-  /* QOJ / UOJ 纯文字高对比判定色（不套浅色边框气泡） */
+  /* 仅用于“进行中”考试状态标记 */
+  --accent: #e83e8c;
+  --accent-strong: #d62b7b;
+  --accent-soft: #fdf0f6;
+  --accent-line: #f5c2d9;
+
+  /* QOJ / UOJ 纯文字高对比判定色 */
   --ac: #009933;
   --ac-soft: #edf7ed;
+  --ac-border: #b7e6c0;
+  --ac-ink: #146c2e;
+
   --wa: #dd2222;
+  --wa-hover: #b91c1c;
   --wa-soft: #fdeeee;
+  --wa-border: #f2c2c2;
+  --wa-ink: #9b1c1c;
+
   --ce: #b87400;
   --ce-soft: #fff8e6;
+  --ce-border: #f0d78c;
+  --ce-ink: #7a5200;
+
   --tle: #e06500;
   --tle-soft: #fff3e8;
   --mle: #7b3fe4;
@@ -51,10 +69,14 @@
   --ole: #0a7e8c;
   --ole-soft: #ebf7f8;
   --sys: #5a626e;
-  --sys-soft: #f1f2f3;
+  --sys-soft: #f1f3f5;
+
+  --info-bg: #f0f6ff;
+  --info-border: #cce0ff;
+  --info-ink: #084298;
 
   --radius-sm: 4px;
-  --radius: 6px;
+  --radius: 4px;
   --radius-lg: 6px;
 
   --shadow-sm: none;
@@ -65,7 +87,7 @@
   --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 
   --nav-h: 52px;
-  --page-max: 1180px;
+  --page-max: 1140px;
 }
 
 *,
@@ -166,7 +188,7 @@ kbd {
 }
 
 ::selection {
-  background: #d2effc;
+  background: var(--selection-bg);
   color: var(--ink);
 }
 
@@ -316,12 +338,12 @@ kbd {
 
 .panel--warn {
   background: var(--ce-soft);
-  border-color: #ecd194;
+  border-color: var(--ce-border);
 }
 
 .panel--danger {
   background: var(--wa-soft);
-  border-color: #f0bebe;
+  border-color: var(--wa-border);
 }
 
 .panel--info {
@@ -348,11 +370,12 @@ kbd {
   transition: background 0.1s ease, border-color 0.1s ease, color 0.1s ease;
   white-space: nowrap;
   user-select: none;
+  text-decoration: none;
 }
 
 .btn:hover:not(:disabled) {
   background: var(--bg-subtle);
-  border-color: #adb3ba;
+  border-color: var(--border-hover);
   color: var(--ink);
   text-decoration: none;
 }
@@ -370,14 +393,14 @@ kbd {
 .btn--primary {
   background: var(--brand);
   border-color: var(--brand);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 500;
 }
 
 .btn--primary:hover:not(:disabled) {
   background: var(--brand-hover);
   border-color: var(--brand-hover);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn--primary:disabled {
@@ -385,19 +408,6 @@ kbd {
   border-color: var(--border);
   color: var(--ink-faint);
   opacity: 1;
-}
-
-.btn--accent {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-  font-weight: 500;
-}
-
-.btn--accent:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-  color: #fff;
 }
 
 .btn--ghost {
@@ -415,13 +425,13 @@ kbd {
 .btn--danger {
   background: var(--wa);
   border-color: var(--wa);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn--danger:hover:not(:disabled) {
-  background: #b91c1c;
-  border-color: #b91c1c;
-  color: #fff;
+  background: var(--wa-hover);
+  border-color: var(--wa-hover);
+  color: var(--on-accent);
 }
 
 .btn--danger:disabled {
@@ -454,7 +464,7 @@ kbd {
   align-items: center;
 }
 
-/* ------------------------------ 表单（B 站灰底搜索框 + 实用表单） ------------------------------ */
+/* ------------------------------ 表单与搜索框 ------------------------------ */
 
 .field {
   display: flex;
@@ -507,7 +517,7 @@ kbd {
 .input:hover:not(:disabled),
 .select:hover:not(:disabled),
 .textarea:hover:not(:disabled) {
-  border-color: #9ea4ac;
+  border-color: var(--border-hover);
 }
 
 .input:focus,
@@ -528,6 +538,32 @@ kbd {
 .input--mono {
   font-family: var(--font-mono);
   font-size: 12px;
+}
+
+.search-input {
+  width: 220px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  transition: border-color 0.1s ease;
+}
+
+.search-input::placeholder {
+  color: var(--ink-faint);
+}
+
+.search-input:hover {
+  border-color: var(--border-hover);
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--brand);
 }
 
 .checkbox {
@@ -561,7 +597,7 @@ kbd {
   }
 }
 
-/* ------------------------------ 标签（去 AI 糖果色描边气泡，极简文字/中性灰块） ------------------------------ */
+/* ------------------------------ 标签 ------------------------------ */
 
 .badge {
   display: inline-flex;
@@ -582,61 +618,53 @@ kbd {
   color: var(--ink-muted);
 }
 .badge--brand {
-  background: transparent;
-  color: var(--link);
-  padding: 0 2px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
   font-weight: 600;
 }
 .badge--accent {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 11px;
   font-weight: 600;
 }
 .badge--ac {
-  background: transparent;
-  color: var(--ac);
-  padding: 0 2px;
+  background: var(--ac-soft);
+  color: var(--ac-ink);
   font-weight: 600;
 }
 .badge--wa {
-  background: transparent;
-  color: var(--wa);
-  padding: 0 2px;
+  background: var(--wa-soft);
+  color: var(--wa-ink);
   font-weight: 600;
 }
 .badge--ce {
-  background: transparent;
-  color: var(--ce);
-  padding: 0 2px;
+  background: var(--ce-soft);
+  color: var(--ce-ink);
   font-weight: 600;
 }
 .badge--tle {
-  background: transparent;
+  background: var(--tle-soft);
   color: var(--tle);
-  padding: 0 2px;
   font-weight: 600;
 }
 .badge--mle {
-  background: transparent;
+  background: var(--mle-soft);
   color: var(--mle);
-  padding: 0 2px;
   font-weight: 600;
 }
 .badge--re {
-  background: transparent;
+  background: var(--re-soft);
   color: var(--re);
-  padding: 0 2px;
   font-weight: 600;
 }
 .badge--ole {
-  background: transparent;
+  background: var(--ole-soft);
   color: var(--ole);
-  padding: 0 2px;
   font-weight: 600;
 }
 .badge--sys {
-  background: var(--bg-subtle);
+  background: var(--sys-soft);
   color: var(--sys);
   font-weight: 600;
 }
@@ -656,12 +684,13 @@ kbd {
   padding: 2px 8px;
   border-radius: 3px;
   background: var(--bg-subtle);
+  border: 1px solid var(--border);
   font-size: 12px;
   color: var(--ink-soft);
   font-family: var(--font-mono);
 }
 
-/* ------------------------------ 表格（QOJ 经典边框高密度数据表） ------------------------------ */
+/* ------------------------------ 表格（QOJ / Bootstrap 边框 + 斑马纹数据表） ------------------------------ */
 
 .table-wrap {
   overflow-x: auto;
@@ -679,47 +708,73 @@ kbd {
   font-weight: 600;
   font-size: 12.5px;
   color: var(--ink);
-  padding: 8px 12px;
-  background: var(--surface-sunken);
+  padding: 7px 11px;
+  background: var(--surface);
   border-bottom: 2px solid var(--border-table);
   white-space: nowrap;
 }
 
 .table td {
-  padding: 8px 12px;
-  border-bottom: 1px solid #eceef0;
+  padding: 7px 11px;
+  border-bottom: 1px solid var(--border-cell);
   vertical-align: middle;
 }
 
-.table tbody tr:nth-child(even) {
-  background: #fafafa;
-}
-
-.table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.table tbody tr:hover {
-  background: #f2f4f7;
-}
-
-.table--bordered {
+.table--bordered,
+.table--qoj {
   border: 1px solid var(--border-table);
 }
 
 .table--bordered th,
-.table--bordered td {
-  border-right: 1px solid #eceef0;
+.table--bordered td,
+.table--qoj th,
+.table--qoj td {
+  border: 1px solid var(--border-cell);
 }
 
-.table--bordered th:last-child,
-.table--bordered td:last-child {
-  border-right: none;
+.table--bordered thead th,
+.table--qoj thead th {
+  background: var(--surface);
+  border-bottom: 2px solid var(--border-table);
+}
+
+.table--striped tbody tr:nth-child(odd),
+.table--qoj tbody tr:nth-child(odd) {
+  background: var(--row-stripe);
+}
+
+.table--striped tbody tr:nth-child(even),
+.table--qoj tbody tr:nth-child(even) {
+  background: var(--surface);
+}
+
+.table tbody tr:hover {
+  background: var(--row-hover);
 }
 
 .table--compact td,
 .table--compact th {
-  padding: 6px 10px;
+  padding: 5px 9px;
+}
+
+.table--center th,
+.table--center td {
+  text-align: center;
+}
+
+.table--center .col-left {
+  text-align: left;
+}
+
+.table-link {
+  color: var(--link);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.table-link:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
 }
 
 .num {
@@ -756,6 +811,18 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.text-right {
+  text-align: right;
+}
+
+.text-danger {
+  color: var(--wa);
 }
 
 /* ------------------------------ 统计块 ------------------------------ */
@@ -812,7 +879,7 @@ kbd {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, #eff0f2 25%, #f7f8f9 37%, #eff0f2 63%);
+  background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--surface-sunken) 37%, var(--bg-subtle) 63%);
   background-size: 400% 100%;
   animation: skeleton 1.2s ease infinite;
   border-radius: 3px;
@@ -833,14 +900,14 @@ kbd {
   height: 13px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.4);
-  border-top-color: #fff;
+  border-top-color: var(--on-accent);
   animation: spin 0.7s linear infinite;
   flex: none;
 }
 
 .spinner--dark {
   border-color: var(--border-strong);
-  border-top-color: var(--link);
+  border-top-color: var(--brand);
 }
 
 @keyframes spin {
@@ -865,24 +932,24 @@ kbd {
 }
 
 .alert--info {
-  background: #f4f8fc;
-  border-color: #cfe0f5;
-  color: #1f4e79;
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-ink);
 }
 .alert--warn {
-  background: #fffbeb;
-  border-color: #f0d78c;
-  color: #7a5200;
+  background: var(--ce-soft);
+  border-color: var(--ce-border);
+  color: var(--ce-ink);
 }
 .alert--danger {
-  background: #fdf2f2;
-  border-color: #f2c2c2;
-  color: #9b1c1c;
+  background: var(--wa-soft);
+  border-color: var(--wa-border);
+  color: var(--wa-ink);
 }
 .alert--success {
-  background: #f0f9f1;
-  border-color: #c0e4c4;
-  color: #146c2e;
+  background: var(--ac-soft);
+  border-color: var(--ac-border);
+  color: var(--ac-ink);
 }
 
 .alert__icon {
@@ -895,8 +962,8 @@ kbd {
 /* ------------------------------ 代码与文本 ------------------------------ */
 
 .code-block {
-  background: #f8f9fa;
-  color: #18191c;
+  background: var(--surface-sunken);
+  color: var(--ink);
   border: 1px solid var(--border-table);
   border-radius: var(--radius-sm);
   padding: 12px 14px;
@@ -920,7 +987,7 @@ kbd {
   color: var(--ink-soft);
 }
 
-/* ------------------------------ 选项卡（B 站清爽底线标签） ------------------------------ */
+/* ------------------------------ 选项卡 ------------------------------ */
 
 .tabs {
   display: flex;
@@ -932,6 +999,10 @@ kbd {
 
 .tabs::-webkit-scrollbar {
   display: none;
+}
+
+.tabs--borderless {
+  border-bottom: none;
 }
 
 .tab {
@@ -959,6 +1030,46 @@ kbd {
   border-bottom-color: var(--brand);
 }
 
+/* Bootstrap / QOJ 风格导航标签页 */
+.nav-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 1px solid var(--border-table);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-tab {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  padding: 7px 14px;
+  margin-bottom: -1px;
+  font-size: 13.5px;
+  color: var(--link);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.1s ease, color 0.1s ease;
+}
+
+.nav-tab:hover {
+  border-color: var(--bg-subtle) var(--bg-subtle) var(--border-table);
+  color: var(--link-hover);
+  text-decoration: none;
+}
+
+.nav-tab--active,
+.nav-tab--active:hover {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--border-table) var(--border-table) var(--surface);
+  font-weight: 600;
+}
+
 /* ------------------------------ 分页 ------------------------------ */
 
 .pager {
@@ -966,7 +1077,7 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 0 0;
+  padding: 12px 0 0;
   font-size: 12.5px;
   color: var(--ink-muted);
   flex-wrap: wrap;
@@ -978,12 +1089,35 @@ kbd {
   background: var(--surface-sunken);
 }
 
-/* ------------------------------ 工具类 ------------------------------ */
+/* ------------------------------ 筛选栏与通用工具类 ------------------------------ */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.section-heading {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 10px;
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
 
 .mt-0 { margin-top: 0 !important; }
 .mt-8 { margin-top: 8px; }
 .mt-12 { margin-top: 12px; }
 .mt-16 { margin-top: 16px; }
+.mt-20 { margin-top: 20px; }
 .mt-24 { margin-top: 24px; }
 .mb-0 { margin-bottom: 0 !important; }
 .mb-8 { margin-bottom: 8px; }
@@ -994,6 +1128,43 @@ kbd {
 .gap-12 { gap: 12px; }
 .grow { flex: 1 1 auto; min-width: 0; }
 .w-full { width: 100%; }
+
+/* 常用列宽与控件宽度工具类，减少内联 style */
+.col-w-60 { width: 60px; }
+.col-w-68 { width: 68px; }
+.col-w-76 { width: 76px; }
+.col-w-84 { width: 84px; }
+.col-w-90 { width: 90px; }
+.col-w-96 { width: 96px; }
+.col-w-100 { width: 100px; }
+.col-w-110 { width: 110px; }
+.col-w-120 { width: 120px; }
+.col-w-130 { width: 130px; }
+.col-w-140 { width: 140px; }
+.col-w-150 { width: 150px; }
+.col-w-160 { width: 160px; }
+.col-w-170 { width: 170px; }
+.col-w-180 { width: 180px; }
+.col-w-200 { width: 200px; }
+.col-w-220 { width: 220px; }
+
+.max-w-100 { max-width: 100px; }
+.max-w-110 { max-width: 110px; }
+.max-w-160 { max-width: 160px; }
+.max-w-380 { max-width: 380px; }
+.max-w-420 { max-width: 420px; }
+
+.sk-h-18 { height: 18px; }
+.sk-h-22 { height: 22px; }
+.sk-h-24 { height: 24px; }
+.sk-h-90 { height: 90px; }
+.sk-h-120 { height: 120px; }
+.sk-h-200 { height: 200px; }
+.sk-h-260 { height: 260px; }
+.sk-w-35 { width: 35%; }
+.sk-w-45 { width: 45%; }
+.sk-w-60 { width: 60%; }
+.sk-w-80 { width: 80%; }
 
 @media (prefers-reduced-motion: reduce) {
   *,

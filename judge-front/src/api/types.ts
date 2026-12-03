@@ -208,6 +208,7 @@ export interface SubmissionDetail {
   status: SubmissionStatus
   phase: JudgePhase | null
   verdict: Verdict | null
+  /** 服务端接收提交的时间（ISO-8601 UTC，不是 AC 通过时间） */
   acceptedAt: string
   updatedAt: string
   finishedAt: string | null
@@ -241,6 +242,7 @@ export interface SubmissionListItem {
   contextType: 'PRACTICE' | 'EXAM' | 'VALIDATION'
   status: SubmissionStatus
   verdict: Verdict | null
+  /** 服务端接收提交的时间（ISO-8601 UTC，不是 AC 通过时间） */
   acceptedAt: string
   language: Language
 }
@@ -255,6 +257,7 @@ export interface SubmitRequest {
 export interface SubmitResponse {
   submissionId: string
   status: SubmissionStatus
+  /** 服务端接收提交的时间（ISO-8601 UTC，不是 AC 通过时间） */
   acceptedAt: string
   pollAfterMs: number
   requestId: string
@@ -418,6 +421,7 @@ export interface JudgeTaskRow {
   leaseUntil: string | null
   verdict: Verdict | null
   infraErrorCode: string | null
+  /** 服务端接收提交的时间（ISO-8601 UTC，不是 AC 通过时间） */
   acceptedAt: string
   updatedAt: string
 }

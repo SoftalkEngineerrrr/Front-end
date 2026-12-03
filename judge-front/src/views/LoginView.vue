@@ -59,7 +59,7 @@ async function onSubmit() {
     <header class="portal__bar">
       <div class="portal__bar-inner">
         <div class="portal__brand">
-          <span class="portal__logo"><span class="portal__q">Q</span>OJ</span>
+          <span class="portal__logo"><span class="portal__se">SE</span>OJ</span>
           <span class="portal__sub">在线编程评测与考试平台</span>
         </div>
         <span class="small muted mono">{{ USE_MOCK ? 'Mock 模式' : '在线评测环境' }}</span>
@@ -70,10 +70,10 @@ async function onSubmit() {
       <section class="portal__info">
         <h2 class="sec-title">评测环境与编译器</h2>
         <div class="table-wrap">
-          <table class="table table--bordered table--compact">
+          <table class="table table--qoj table--compact">
             <thead>
               <tr>
-                <th style="width: 96px">语言</th>
+                <th class="col-w-96">语言</th>
                 <th>编译 / 运行命令</th>
                 <th>备注</th>
               </tr>
@@ -163,7 +163,7 @@ async function onSubmit() {
     </main>
 
     <footer class="portal__foot">
-      <span>在线编程评测与考试平台</span>
+      <span>SEOJ · 在线编程评测与考试平台</span>
     </footer>
   </div>
 </template>
@@ -173,11 +173,11 @@ async function onSubmit() {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
+  background: var(--bg);
 }
 
 .portal__bar {
-  background: #ffffff;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
@@ -207,8 +207,8 @@ async function onSubmit() {
   letter-spacing: -0.03em;
 }
 
-.portal__q {
-  color: var(--accent);
+.portal__se {
+  color: var(--brand);
 }
 
 .portal__sub {
@@ -250,7 +250,7 @@ async function onSubmit() {
   border: 1px solid var(--border-table);
   border-radius: var(--radius);
   padding: 20px;
-  background: #ffffff;
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   gap: 14px;

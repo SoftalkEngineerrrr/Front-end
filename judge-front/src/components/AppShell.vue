@@ -60,20 +60,17 @@ async function onLogout() {
   await router.push({ name: 'login' })
 }
 
-function goHome() {
-  if (!auth.role) return
-  router.push(ROLE_HOME[auth.role as Role] ?? '/problems')
-}
+const homePath = computed(() => (auth.role ? ROLE_HOME[auth.role as Role] ?? '/problems' : '/problems'))
 </script>
 
 <template>
   <div class="shell">
     <header class="shell__nav">
       <div class="shell__nav-inner" :class="{ 'shell__nav-inner--flush': flush }">
-        <button class="brand" type="button" @click="goHome">
-          <span class="brand__logo"><span class="brand__q">Q</span>OJ</span>
+        <RouterLink class="brand" :to="homePath">
+          <span class="brand__logo"><span class="brand__se">SE</span>OJ</span>
           <span class="brand__name">编程评测</span>
-        </button>
+        </RouterLink>
 
         <nav class="nav" aria-label="主导航">
           <RouterLink
@@ -140,7 +137,7 @@ function goHome() {
 
     <footer v-if="!flush" class="shell__foot">
       <div class="shell__foot-inner">
-        <span>在线编程评测与考试平台</span>
+        <span>SEOJ · 在线编程评测与考试平台</span>
         <span class="foot-sep">|</span>
         <span class="mono">C++17 · C11 · Python 3 · Java 17</span>
         <span class="foot-sep">|</span>
@@ -162,7 +159,7 @@ function goHome() {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: #ffffff;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
@@ -198,11 +195,12 @@ function goHome() {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
+  text-decoration: none;
   flex: none;
+}
+
+.brand:hover {
+  text-decoration: none;
 }
 
 .brand__logo {
@@ -213,8 +211,8 @@ function goHome() {
   color: var(--ink);
 }
 
-.brand__q {
-  color: var(--accent);
+.brand__se {
+  color: var(--brand);
 }
 
 .brand__name {
@@ -348,7 +346,7 @@ function goHome() {
   right: 0;
   top: calc(100% + 6px);
   width: 192px;
-  background: #ffffff;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);

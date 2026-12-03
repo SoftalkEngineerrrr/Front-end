@@ -187,7 +187,7 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  const base = '在线编程评测与考试平台'
+  const base = 'SEOJ · 在线编程评测与考试平台'
   document.title = to.meta.title ? `${to.meta.title} · ${base}` : base
 })
 
