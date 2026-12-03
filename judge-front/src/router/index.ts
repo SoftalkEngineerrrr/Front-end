@@ -38,6 +38,12 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/problems/:id',
+    name: 'problem-detail',
+    component: () => import('@/views/ProblemView.vue'),
+    meta: { title: '题目' }
+  },
+  {
+    path: '/problems/:id/workbench',
     name: 'problem-workbench',
     component: () => import('@/views/WorkbenchView.vue'),
     props: (route) => ({ mode: 'practice', problemId: route.params.id }),
