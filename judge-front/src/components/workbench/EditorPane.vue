@@ -5,10 +5,11 @@ import {
   LANGUAGE_LABEL,
   LANGUAGE_MONACO,
   LANGUAGE_OPTIONS,
+  SOURCE_CODE_LIMIT_BYTES,
   type Language
 } from '@/api/types'
 import { CODE_TEMPLATES } from '@/utils/templates'
-import { formatDateTime } from '@/utils/format'
+import { formatBytes, formatDateTime, utf8ByteLength } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
 const props = withDefaults(
@@ -49,8 +50,11 @@ const languageOptions = computed(() =>
 )
 
 const editorLanguage = computed(() => LANGUAGE_MONACO[props.language])
+const codeBytes = computed(() => utf8ByteLength(props.modelValue))
+const overCodeLimit = computed(() => codeBytes.value > SOURCE_CODE_LIMIT_BYTES)
 
 function onLanguageChange(next: Language) {
+  if (props.readOnly) return
   const previous = props.language
   const isTemplate = !props.modelValue.trim() || props.modelValue === CODE_TEMPLATES[previous]
   emit('update:language', next)
@@ -58,6 +62,7 @@ function onLanguageChange(next: Language) {
 }
 
 function insertTemplate() {
+  if (props.readOnly) return
   if (!props.modelValue.trim()) {
     emit('update:modelValue', CODE_TEMPLATES[props.language])
   }
@@ -78,6 +83,7 @@ function copyCode() {
         <select
           class="select select--lang"
           :value="language"
+          :disabled="readOnly"
           aria-label="编程语言"
           @change="onLanguageChange(($event.target as HTMLSelectElement).value as Language)"
         >
@@ -85,9 +91,18 @@ function copyCode() {
             {{ option.label }}
           </option>
         </select>
+        <span class="small mono" :class="overCodeLimit ? 'text-danger' : 'muted'">
+          {{ formatBytes(codeBytes) }} / {{ formatBytes(SOURCE_CODE_LIMIT_BYTES) }}
+        </span>
       </div>
       <div class="row gap-8">
-        <button v-if="!modelValue.trim()" class="btn btn--sm" type="button" @click="insertTemplate">
+        <button
+          v-if="!modelValue.trim() && !readOnly"
+          class="btn btn--sm"
+          type="button"
+          :disabled="readOnly"
+          @click="insertTemplate"
+        >
           插入模板
         </button>
         <button class="btn btn--sm" type="button" @click="copyCode">复制</button>
@@ -99,7 +114,9 @@ function copyCode() {
         已恢复 {{ draftFrom ? formatDateTime(new Date(draftFrom).toISOString()) : '上次' }} 的浏览器草稿。
         草稿仅在本机保存，不是提交证据。
       </span>
-      <button class="btn btn--ghost btn--sm" type="button" @click="emit('discardDraft')">清除草稿</button>
+      <button class="btn btn--ghost btn--sm" type="button" :disabled="readOnly" @click="emit('discardDraft')">
+        清除草稿
+      </button>
     </div>
 
     <div class="editor-pane__body">

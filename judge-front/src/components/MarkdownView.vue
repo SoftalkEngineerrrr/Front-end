@@ -40,9 +40,9 @@ const MATH_SYMBOLS: [RegExp, string][] = [
   [/\\pmod/g, 'mod ']
 ]
 
-/** 轻量数学排版：不引入 KaTeX，只做符号替换与上下标，避免题面出现裸露的 $ 与反斜杠。 */
-function renderMath(expr: string): string {
-  let out = escapeHtml(expr)
+/** 轻量数学排版：对原始公式仅转义一次 HTML，再做符号替换与上下标。 */
+function renderMath(rawExpr: string): string {
+  let out = escapeHtml(rawExpr)
   for (const [pattern, symbol] of MATH_SYMBOLS) out = out.replace(pattern, symbol)
   // 未列入映射的命令（\log、\max 等）保留名字、去掉反斜杠，避免出现 "O(n n)" 这类空洞
   out = out.replace(/\\([a-zA-Z]+)/g, '$1')
@@ -51,23 +51,52 @@ function renderMath(expr: string): string {
   return out
 }
 
+function isSafeLinkUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim()
+  if (!trimmed || /[\s"'<>]/.test(trimmed)) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:'
+  } catch {
+    return false
+  }
+}
+
 function inline(text: string): string {
-  let out = escapeHtml(text)
-  // 行内代码优先，避免内部内容被其他规则改写
-  out = out.replace(/`([^`]+)`/g, (_m, code: string) => `<code class="md-code">${code}</code>`)
-  out = out.replace(/\$([^$\n]+)\$/g, (_m, expr: string) => `<span class="md-math">${renderMath(expr)}</span>`)
+  const tokens: string[] = []
+  const stash = (htmlFragment: string): string => {
+    const index = tokens.length
+    tokens.push(htmlFragment)
+    return `\uE000T${index}\uE001`
+  }
+
+  // 1. 先提取行内代码与数学公式并占位，彻底避免后续规则穿透嵌套或二次转义
+  let working = text.replace(/`([^`]+)`/g, (_m, code: string) =>
+    stash(`<code class="md-code">${escapeHtml(code)}</code>`)
+  )
+  working = working.replace(/\$([^$\n]+)\$/g, (_m, expr: string) =>
+    stash(`<span class="md-math">${renderMath(expr)}</span>`)
+  )
+
+  // 2. 提取白名单协议链接（仅允许 http / https / mailto）并占位
+  working = working.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, label: string, url: string) => {
+    if (!isSafeLinkUrl(url)) return full
+    const safeHref = escapeHtml(url.trim())
+    const safeLabel = escapeHtml(label)
+    return stash(`<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${safeLabel}</a>`)
+  })
+
+  // 3. 对剩余纯文本整体转义后，再应用粗体/斜体
+  let out = escapeHtml(working)
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   out = out.replace(/(^|[\s(])\*([^*]+)\*/g, '$1<em>$2</em>')
-  // 只允许 http/https 链接，且强制 noopener
-  out = out.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-    '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
-  )
-  return out
+
+  // 4. 还原占位符
+  return out.replace(/\uE000T(\d+)\uE001/g, (_m, idx: string) => tokens[Number(idx)] ?? '')
 }
 
 const html = computed(() => {
-  const src = props.source.replace(/\r\n/g, '\n')
+  const src = (props.source ?? '').replace(/\r\n/g, '\n')
   const lines = src.split('\n')
   const out: string[] = []
   let i = 0
@@ -189,7 +218,8 @@ const html = computed(() => {
 </script>
 
 <template>
-  <!-- 内容已整体转义，白名单标签由本地生成 -->
+  <!-- 内容经白名单占位隔离与整体 HTML 转义，且链接仅放行 http/https/mailto -->
+  <!-- eslint-disable-next-line vue/no-v-html -->
   <div class="markdown" v-html="html" />
 </template>
 

@@ -1,10 +1,29 @@
-import type { CheckerType, Difficulty, ExamSummary, PaperSummary, ProblemVisibility, RunLimits } from '../types'
+import {
+  MAX_ITEM_SCORE,
+  MAX_MEMORY_LIMIT_KB,
+  MAX_OUTPUT_LIMIT_BYTES,
+  MAX_PAPER_ITEMS,
+  MAX_PAPER_TOTAL_SCORE,
+  MAX_TIME_LIMIT_MS,
+  MAX_WALL_LIMIT_MS,
+  MIN_MEMORY_LIMIT_KB,
+  MIN_OUTPUT_LIMIT_BYTES,
+  MIN_TIME_LIMIT_MS,
+  MIN_WALL_LIMIT_MS,
+  type CheckerType,
+  type Difficulty,
+  type ExamSummary,
+  type PaperSummary,
+  type ProblemVisibility,
+  type RunLimits
+} from '../types'
 import {
   audits,
   currentUser,
   DEFAULT_ENV_DIGEST,
   DEFAULT_LIMITS,
   examRecordFor,
+  examRecords,
   exams,
   examStateOf,
   findExam,
@@ -56,20 +75,22 @@ export function handleTeacherRoute(
   }
 
   if (b === 'ready-versions' && method === 'GET') {
-    requireRole('TEACHER', 'ADMIN')
+    const user = requireRole('TEACHER', 'ADMIN')
     return {
       handled: true,
-      value: problems.flatMap((p) =>
-        p.versions
-          .filter((v) => v.status === 'READY')
-          .map((v) => ({
-            versionId: v.id,
-            problemId: p.id,
-            title: p.title,
-            versionNo: v.versionNo,
-            difficulty: v.difficulty
-          }))
-      )
+      value: problems
+        .filter((p) => user.role === 'ADMIN' || p.ownerId === user.id || p.visibility === 'PUBLIC')
+        .flatMap((p) =>
+          p.versions
+            .filter((v) => v.status === 'READY')
+            .map((v) => ({
+              versionId: v.id,
+              problemId: p.id,
+              title: p.title,
+              versionNo: v.versionNo,
+              difficulty: v.difficulty
+            }))
+        )
     }
   }
 
@@ -115,8 +136,11 @@ export function handleTeacherRoute(
   }
 
   if (b === 'problems' && c && d === 'versions' && method === 'POST') {
-    requireRole('TEACHER', 'ADMIN')
+    const user = requireRole('TEACHER', 'ADMIN')
     const problem = findProblem(c)
+    if (user.role !== 'ADMIN' && problem.ownerId !== user.id) {
+      throw new MockError(404, 'RESOURCE_NOT_FOUND', '题目不存在或不可见')
+    }
     const base = problem.versions[problem.versions.length - 1]
     const version: MockVersion = {
       ...base,
@@ -137,14 +161,20 @@ export function handleTeacherRoute(
   }
 
   if (b === 'problem-versions' && c && !d && method === 'GET') {
-    requireRole('TEACHER', 'ADMIN')
+    const user = requireRole('TEACHER', 'ADMIN')
     const { problem, version } = findVersion(c)
+    if (user.role !== 'ADMIN' && problem.ownerId !== user.id) {
+      throw new MockError(404, 'RESOURCE_NOT_FOUND', '版本不存在')
+    }
     return { handled: true, value: toVersionDraft(problem, version) }
   }
 
   if (b === 'problem-versions' && c && !d && method === 'PUT') {
-    requireRole('TEACHER', 'ADMIN')
+    const user = requireRole('TEACHER', 'ADMIN')
     const { problem, version } = findVersion(c)
+    if (user.role !== 'ADMIN' && problem.ownerId !== user.id) {
+      throw new MockError(404, 'RESOURCE_NOT_FOUND', '版本不存在')
+    }
     if (version.status === 'VALIDATING') {
       throw new MockError(409, 'VERSION_VALIDATING', '校验中的版本禁止编辑')
     }
@@ -154,12 +184,26 @@ export function handleTeacherRoute(
     if (Number(payload.revision) !== version.revision) {
       throw new MockError(409, 'STALE_REVISION', '页面数据已过期（revision 不一致），请重新加载草稿')
     }
+    if (payload.limits && typeof payload.limits === 'object') {
+      const nextLimits: RunLimits = { ...version.limits, ...(payload.limits as Partial<RunLimits>) }
+      if (
+        nextLimits.timeLimitMs < MIN_TIME_LIMIT_MS ||
+        nextLimits.timeLimitMs > MAX_TIME_LIMIT_MS ||
+        nextLimits.wallLimitMs < MIN_WALL_LIMIT_MS ||
+        nextLimits.wallLimitMs > MAX_WALL_LIMIT_MS ||
+        nextLimits.wallLimitMs < nextLimits.timeLimitMs ||
+        nextLimits.memoryLimitKb < MIN_MEMORY_LIMIT_KB ||
+        nextLimits.memoryLimitKb > MAX_MEMORY_LIMIT_KB ||
+        nextLimits.outputLimitBytes < MIN_OUTPUT_LIMIT_BYTES ||
+        nextLimits.outputLimitBytes > MAX_OUTPUT_LIMIT_BYTES
+      ) {
+        throw new MockError(422, 'INVALID_LIMITS', '评测资源限制超出合法范围')
+      }
+      version.limits = nextLimits
+    }
     if (typeof payload.statementMarkdown === 'string') version.statementMarkdown = payload.statementMarkdown
     if (payload.difficulty) version.difficulty = payload.difficulty as Difficulty
     if (payload.checkerType) version.checkerType = payload.checkerType as CheckerType
-    if (payload.limits && typeof payload.limits === 'object') {
-      version.limits = { ...version.limits, ...(payload.limits as Partial<RunLimits>) }
-    }
     version.revision += 1
     problem.updatedAt = now()
     return { handled: true, value: toVersionDraft(problem, version) }
@@ -241,7 +285,10 @@ export function handleTeacherRoute(
       idempotencyKey: uuid(),
       requestHash: hash(reference)
     })
-    return { handled: true, value: { submissionId, status: 'QUEUED' } }
+    return {
+      handled: true,
+      value: { submissionId, validationSubmissionId: submissionId, status: 'VALIDATING' }
+    }
   }
 
   if (b === 'problems' && c && d === 'publish' && method === 'POST') {
@@ -291,9 +338,11 @@ export function handleTeacherRoute(
   }
 
   if (b === 'papers' && c && d === 'items' && method === 'PUT') {
-    requireRole('TEACHER', 'ADMIN')
+    const user = requireRole('TEACHER', 'ADMIN')
     const paper = papers.find((p) => p.id === c)
-    if (!paper) throw new MockError(404, 'RESOURCE_NOT_FOUND', '试卷不存在')
+    if (!paper || (user.role !== 'ADMIN' && paper.ownerId !== user.id)) {
+      throw new MockError(404, 'RESOURCE_NOT_FOUND', '试卷不存在')
+    }
     if (paper.status === 'SEALED') {
       throw new MockError(409, 'PAPER_SEALED', '已封存试卷不可修改，请复制为新试卷')
     }
@@ -301,10 +350,17 @@ export function handleTeacherRoute(
       throw new MockError(409, 'STALE_REVISION', '试卷已被修改，请刷新后重试')
     }
     const incoming = Array.isArray(payload.items) ? payload.items : []
+    if (incoming.length === 0 || incoming.length > MAX_PAPER_ITEMS) {
+      throw new MockError(422, 'INVALID_ITEMS', `试卷题数需在 1–${MAX_PAPER_ITEMS} 之间`)
+    }
     const seenProblems = new Set<string>()
+    let totalScore = 0
     const items = incoming.map((raw, index) => {
       const item = asRecord(raw)
       const { problem, version } = findVersion(String(item.problemVersionId))
+      if (user.role !== 'ADMIN' && problem.ownerId !== user.id && problem.visibility !== 'PUBLIC') {
+        throw new MockError(404, 'RESOURCE_NOT_FOUND', '题目版本不存在或无权引用')
+      }
       if (version.status !== 'READY') {
         throw new MockError(422, 'VERSION_NOT_READY', `《${problem.title}》的版本未就绪`)
       }
@@ -312,11 +368,16 @@ export function handleTeacherRoute(
         throw new MockError(422, 'DUPLICATE_PROBLEM', '同一道题的不同版本不能同时放入试卷')
       }
       seenProblems.add(problem.id)
-      if (Number(item.fullScore) <= 0) {
-        throw new MockError(422, 'INVALID_SCORE', '分值必须大于 0')
+      const fullScore = Number(item.fullScore)
+      if (!Number.isFinite(fullScore) || fullScore <= 0 || fullScore > MAX_ITEM_SCORE) {
+        throw new MockError(422, 'INVALID_SCORE', `单题分值必须在 (0, ${MAX_ITEM_SCORE}] 之间`)
       }
-      return toPaperItem(version.id, index + 1, Number(item.fullScore))
+      totalScore += fullScore
+      return toPaperItem(version.id, index + 1, fullScore)
     })
+    if (totalScore > MAX_PAPER_TOTAL_SCORE) {
+      throw new MockError(422, 'TOTAL_SCORE_EXCEEDED', `试卷总分不得超过 ${MAX_PAPER_TOTAL_SCORE}`)
+    }
     paper.items = items
     paper.revision += 1
     paper.updatedAt = now()
@@ -324,9 +385,11 @@ export function handleTeacherRoute(
   }
 
   if (b === 'papers' && c && !d && method === 'GET') {
-    requireRole('TEACHER', 'ADMIN')
+    const user = requireRole('TEACHER', 'ADMIN')
     const paper = papers.find((p) => p.id === c)
-    if (!paper) throw new MockError(404, 'RESOURCE_NOT_FOUND', '试卷不存在')
+    if (!paper || (user.role !== 'ADMIN' && paper.ownerId !== user.id)) {
+      throw new MockError(404, 'RESOURCE_NOT_FOUND', '试卷不存在')
+    }
     return { handled: true, value: toPaperDetail(paper) }
   }
 
@@ -447,6 +510,12 @@ export function handleTeacherRoute(
   if (b === 'exams' && c && d === 'grades' && e === 'publish' && method === 'POST') {
     const user = requireRole('TEACHER', 'ADMIN')
     const exam = findExam(c)
+    if (user.role !== 'ADMIN' && exam.ownerId !== user.id) {
+      throw new MockError(404, 'RESOURCE_NOT_FOUND', '考试不存在或不可见')
+    }
+    if (examStateOf(exam) !== 'GRADING') {
+      throw new MockError(409, 'EXAM_NOT_GRADING', '仅考试结束后的阅卷阶段允许发布成绩')
+    }
     const summary = gradeSummary(exam)
     if (summary.blockers.length > 0) {
       throw new MockError(
@@ -459,7 +528,16 @@ export function handleTeacherRoute(
     exam.state = 'CLOSED'
     for (const row of summary.rows) {
       const record = examRecordFor(exam.id, row.userId)
-      if (record) record.totalScore = row.totalScore
+      if (record) {
+        record.totalScore = row.totalScore ?? 0
+      } else {
+        examRecords.push({
+          examId: exam.id,
+          userId: row.userId,
+          joinedAt: null,
+          totalScore: row.totalScore ?? 0
+        })
+      }
     }
     audits.unshift({
       id: uuid(),

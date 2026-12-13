@@ -9,7 +9,7 @@ import StateTag from '@/components/StateTag.vue'
 import { usePagedList } from '@/composables/usePagedList'
 import { formatDateTime, fromLocalInput } from '@/utils/format'
 import { toast } from '@/stores/toast'
-import type { ExamSummary, PaperSummary } from '@/api/types'
+import { MAX_EXAM_DURATION_MINUTES, type ExamSummary, type PaperSummary } from '@/api/types'
 
 const router = useRouter()
 
@@ -29,15 +29,27 @@ const { page, size, total, rows: exams, loading, error, load: loadExams, setPage
   { size: 20 }
 )
 
+const scheduleError = computed(() => {
+  if (!form.value.startAt || !form.value.endAt) return ''
+  const startIso = fromLocalInput(form.value.startAt)
+  const endIso = fromLocalInput(form.value.endAt)
+  if (!startIso || !endIso) return '请输入合法的开始与结束时间'
+  const start = Date.parse(startIso)
+  const end = Date.parse(endIso)
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return '请输入合法的开始与结束时间'
+  if (end <= start) return '结束时间必须晚于开始时间'
+  const minutes = Math.round((end - start) / 60000)
+  if (minutes > MAX_EXAM_DURATION_MINUTES) return '考试总时长不得超过 8 小时'
+  return ''
+})
+
 const durationHint = computed(() => {
+  if (scheduleError.value) return scheduleError.value
   if (!form.value.startAt || !form.value.endAt) return ''
   const start = Date.parse(fromLocalInput(form.value.startAt))
   const end = Date.parse(fromLocalInput(form.value.endAt))
   if (!Number.isFinite(start) || !Number.isFinite(end)) return ''
-  if (end <= start) return '结束时间必须晚于开始时间'
-  const minutes = Math.round((end - start) / 60000)
-  if (minutes > 480) return '考试总时长不得超过 8 小时'
-  return `时长 ${minutes} 分钟`
+  return `时长 ${Math.round((end - start) / 60000)} 分钟`
 })
 
 async function loadAll() {
@@ -46,7 +58,7 @@ async function loadAll() {
     teacherApi
       .papers({ page: 1, size: 50 })
       .then((res) => {
-        papers.value = res.items.filter((p) => p.status === 'DRAFT')
+        papers.value = res.items
       })
       .catch(() => {
         papers.value = []
@@ -67,6 +79,10 @@ async function createExam() {
   }
   if (!form.value.startAt || !form.value.endAt) {
     toast.warn('请填写开始与结束时间')
+    return
+  }
+  if (scheduleError.value) {
+    toast.warn('时间配置不合法', scheduleError.value)
     return
   }
   creating.value = true
@@ -107,7 +123,7 @@ async function createExam() {
     <div v-if="showForm" class="card mb-16">
       <div class="card__head">
         <span class="card__title">新建考试草稿</span>
-        <span class="small muted">只有 DRAFT 试卷可以被新考试绑定</span>
+        <span class="small muted">可绑定草稿试卷或复用已封存（SEALED）试卷</span>
       </div>
       <div class="card__body">
         <div class="form-grid">
@@ -118,12 +134,12 @@ async function createExam() {
           <label class="field form-grid--full">
             <span class="field__label">绑定试卷</span>
             <select v-model="form.paperId" class="select">
-              <option value="">选择草稿试卷…</option>
+              <option value="">选择试卷…</option>
               <option v-for="paper in papers" :key="paper.id" :value="paper.id">
-                #{{ paper.id }} {{ paper.title }}（{{ paper.itemCount }} 题）
+                #{{ paper.id }} {{ paper.title }}（{{ paper.itemCount }} 题 · {{ paper.status === 'SEALED' ? '已封存' : '草稿' }}）
               </option>
             </select>
-            <span v-if="papers.length === 0" class="field__hint">没有可用草稿试卷，请先在「试卷」页创建</span>
+            <span v-if="papers.length === 0" class="field__hint">没有可用试卷，请先在「试卷」页创建</span>
           </label>
           <label class="field">
             <span class="field__label">开始时间</span>

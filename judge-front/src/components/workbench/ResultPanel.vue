@@ -128,9 +128,9 @@ const acPeak = computed(() => {
           :key="label"
           class="steps__item"
           :class="{
-            'steps__item--done': index < stepIndex,
-            'steps__item--active': index === stepIndex,
-            'steps__item--failed': submission.status === 'FAILED' && index === 4
+            'steps__item--done': submission.status !== 'FAILED' ? index < stepIndex : index < stepIndex,
+            'steps__item--active': submission.status !== 'FAILED' && index === stepIndex,
+            'steps__item--failed': submission.status === 'FAILED' && index === stepIndex
           }"
         >
           <span class="steps__dot" aria-hidden="true" />
@@ -157,7 +157,7 @@ const acPeak = computed(() => {
 
       <div v-if="submission.finishedAt && submission.verdict === 'AC'" class="result-ac mt-12">
         <strong>通过全部测试点</strong>
-        <span class="small">
+        <span v-if="!isExam && visibleCases.length > 0" class="small">
           峰值 CPU {{ formatMs(acPeak.cpu) }} · 峰值内存 {{ formatMemory(acPeak.memory) }}
         </span>
       </div>

@@ -5,7 +5,7 @@
  * 拆分为 ProblemRail / ProblemStatement / EditorPane / ResultPanel 四个子组件，
  * 提交与轮询状态由 useSubmission 管理；窄屏（≤1024px）自动切换为可读的上下流式布局。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import EditorPane from '@/components/workbench/EditorPane.vue'
 import ProblemRail, { type CellStatus, type SetCell } from '@/components/workbench/ProblemRail.vue'
@@ -13,13 +13,13 @@ import ProblemStatement from '@/components/workbench/ProblemStatement.vue'
 import ResultPanel from '@/components/workbench/ResultPanel.vue'
 import { examApi, problemApi, submissionApi } from '@/api/client'
 import { describeError } from '@/api/http'
-import type { ExamDetail, Language, ProblemDetail } from '@/api/types'
+import { SOURCE_CODE_LIMIT_BYTES, type ExamDetail, type Language, type ProblemDetail } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useCodeDraft } from '@/composables/useCodeDraft'
 import { useCountdown } from '@/composables/useCountdown'
 import { useResultSplitter } from '@/composables/useResultSplitter'
 import { useSubmission } from '@/composables/useSubmission'
-import { formatDuration } from '@/utils/format'
+import { formatDuration, utf8ByteLength } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
 const props = defineProps<{
@@ -45,11 +45,11 @@ const isExam = computed(() => props.mode === 'exam')
 const contextKey = computed(() => (isExam.value ? `exam-${props.examId}` : 'practice'))
 
 const availableLanguages = computed<Language[]>(() => {
-  if (isExam.value && exam.value) return exam.value.allowedLanguages as Language[]
+  if (isExam.value && exam.value) return exam.value.allowedLanguages
   return problem.value?.languages ?? ['CPP17']
 })
 
-const { sourceCode, language, draftFrom, showDraftBanner, prepare, discard, clearBanner } =
+const { sourceCode, language, draftFrom, showDraftBanner, prepare, flush, discard, clearBanner } =
   useCodeDraft(problem, contextKey, availableLanguages)
 
 const { dragging, height: resultHeight, startResize, onKeydown: onSplitterKey, reset: resetResultHeight } =
@@ -95,7 +95,12 @@ const {
 
 const examCountdown = useCountdown(
   () => auth.serverNow(),
-  () => exam.value?.endAt ?? null
+  () => (isExam.value ? exam.value?.endAt ?? null : null)
+)
+
+const startCountdown = useCountdown(
+  () => auth.serverNow(),
+  () => (isExam.value ? exam.value?.startAt ?? null : null)
 )
 
 const examRemainingText = computed(() => {
@@ -107,16 +112,23 @@ const examRemainingText = computed(() => {
 const examStarted = computed(() => {
   if (!isExam.value) return true
   if (!exam.value) return false
-  return Date.parse(exam.value.startAt) <= auth.serverNow()
+  return startCountdown.expired.value || exam.value.state === 'RUNNING'
 })
 
 const examEnded = computed(() => {
   if (!isExam.value || !exam.value) return false
-  return examCountdown.expired.value || exam.value.state === 'CLOSED' || exam.value.state === 'CANCELED'
+  return (
+    examCountdown.expired.value ||
+    exam.value.state === 'GRADING' ||
+    exam.value.state === 'CLOSED' ||
+    exam.value.state === 'CANCELED'
+  )
 })
 
+const codeOverLimit = computed(() => utf8ByteLength(sourceCode.value) > SOURCE_CODE_LIMIT_BYTES)
+
 const canSubmit = computed(() => {
-  if (submitting.value || !problem.value || !sourceCode.value.trim()) return false
+  if (submitting.value || !problem.value || !sourceCode.value.trim() || codeOverLimit.value) return false
   if (isExam.value && (examEnded.value || !examStarted.value)) return false
   return true
 })
@@ -124,6 +136,7 @@ const canSubmit = computed(() => {
 const submitBlockedReason = computed(() => {
   if (!problem.value) return '题面尚未加载'
   if (!sourceCode.value.trim()) return '代码不能为空'
+  if (codeOverLimit.value) return `代码长度超出 ${SOURCE_CODE_LIMIT_BYTES} 字节上限`
   if (isExam.value && !examStarted.value) return '考试尚未开始，不能提交'
   if (isExam.value && examEnded.value) return '考试已截止，服务器将拒绝提交'
   return ''
@@ -163,7 +176,10 @@ async function loadSidebar(): Promise<void> {
   }
 }
 
+let loadSeq = 0
+
 async function loadAll() {
+  const seq = ++loadSeq
   loading.value = true
   loadError.value = ''
   try {
@@ -172,24 +188,32 @@ async function loadAll() {
         examApi.problem(props.examId, props.problemId),
         examApi.detail(props.examId)
       ])
+      if (seq !== loadSeq) return
       problem.value = detail
       exam.value = examDetail
       auth.syncServerTime(examDetail.serverTime)
     } else {
-      problem.value = await problemApi.detail(props.problemId)
+      const detail = await problemApi.detail(props.problemId)
+      if (seq !== loadSeq) return
+      exam.value = null
+      problem.value = detail
     }
     prepare()
     await Promise.all([loadSidebar(), restoreLast(contextKey.value, props.problemId)])
   } catch (e) {
+    if (seq !== loadSeq) return
+    problem.value = null
     loadError.value = describeError(e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 watch(
-  () => [props.problemId, props.examId],
+  () => [props.mode, props.problemId, props.examId],
   async () => {
+    flush()
+    problem.value = null
     resetSubmission()
     clearBanner()
     await loadAll()
@@ -197,7 +221,7 @@ watch(
 )
 
 async function onSubmit() {
-  if (!problem.value) return
+  if (!problem.value || !canSubmit.value) return
   await submit({
     problemId: problem.value.id,
     examId: isExam.value ? props.examId ?? null : null,
@@ -207,21 +231,31 @@ async function onSubmit() {
   })
 }
 
+function onFullscreenChange() {
+  isFullscreen.value = Boolean(document.fullscreenElement)
+}
+
 async function toggleFullscreen(): Promise<void> {
   try {
     if (!document.fullscreenElement) {
       await shell.value?.requestFullscreen()
-      isFullscreen.value = true
     } else {
       await document.exitFullscreen()
-      isFullscreen.value = false
     }
+    onFullscreenChange()
   } catch {
     toast.warn('当前浏览器不允许进入全屏')
   }
 }
 
-onMounted(() => void loadAll())
+onMounted(() => {
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  void loadAll()
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+})
 </script>
 
 <template>

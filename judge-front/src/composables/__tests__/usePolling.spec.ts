@@ -112,4 +112,140 @@ describe('usePolling', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
+
+  it('prevents re-entrant concurrent fetches on kick/visibilitychange while in-flight', async () => {
+    let resolveFirst!: (value: { done: boolean }) => void
+    const fetcher = vi.fn(
+      () =>
+        new Promise<{ done: boolean }>((resolve) => {
+          resolveFirst = resolve
+        })
+    )
+
+    const { result, unmount } = withSetup(() =>
+      usePolling({
+        fetcher,
+        shouldContinue: (v) => !v.done,
+        minDelayMs: 2000,
+        maxDelayMs: 5000
+      })
+    )
+
+    result.start(true)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    // In-flight kick and visibilitychange must not overlap a second fetch
+    result.kick()
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    resolveFirst({ done: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(result.active.value).toBe(false)
+    unmount()
+  })
+
+  it('ignores stale in-flight resolution after stop()', async () => {
+    let resolvePending!: (value: { done: boolean }) => void
+    const shouldContinue = vi.fn(() => true)
+    const fetcher = vi.fn(
+      () =>
+        new Promise<{ done: boolean }>((resolve) => {
+          resolvePending = resolve
+        })
+    )
+
+    const { result, unmount } = withSetup(() =>
+      usePolling({
+        fetcher,
+        shouldContinue,
+        minDelayMs: 1000,
+        maxDelayMs: 5000
+      })
+    )
+
+    result.start(true)
+    result.stop()
+    resolvePending({ done: false })
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(shouldContinue).not.toHaveBeenCalled()
+    expect(result.lastUpdatedAt.value).toBeNull()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    unmount()
+  })
+
+  it('stops polling automatically after reaching maxConsecutiveErrors', async () => {
+    const onError = vi.fn()
+    const fetcher = vi.fn(async () => {
+      throw new Error('500 error')
+    })
+
+    const { result, unmount } = withSetup(() =>
+      usePolling({
+        fetcher,
+        shouldContinue: () => true,
+        minDelayMs: 1000,
+        maxDelayMs: 2000,
+        maxConsecutiveErrors: 3,
+        onError
+      })
+    )
+
+    result.start(true)
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(2000)
+    await vi.advanceTimersByTimeAsync(2000)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(onError).toHaveBeenCalledTimes(3)
+    expect(result.active.value).toBe(false)
+    unmount()
+  })
+
+  it('starts a new generation immediately even if previous generation fetch is still in-flight', async () => {
+    let resolveOld!: (value: { done: boolean }) => void
+    let resolveNew!: (value: { done: boolean }) => void
+    let callCount = 0
+    const fetcher = vi.fn(() => {
+      callCount += 1
+      return new Promise<{ done: boolean }>((resolve) => {
+        if (callCount === 1) resolveOld = resolve
+        else resolveNew = resolve
+      })
+    })
+
+    const { result, unmount } = withSetup(() =>
+      usePolling({
+        fetcher,
+        shouldContinue: (v) => !v.done,
+        minDelayMs: 1000,
+        maxDelayMs: 5000
+      })
+    )
+
+    // Generation 1 in-flight
+    result.start(true)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    // Switch target: stop() + start(true) must NOT be starved by gen-1 in-flight flag
+    result.stop()
+    result.start(true)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(result.polling.value).toBe(true)
+
+    // Old gen finishes later — must not clear new gen's polling state
+    resolveOld({ done: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(result.active.value).toBe(true)
+    expect(result.polling.value).toBe(true)
+
+    // New gen finishes terminal
+    resolveNew({ done: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(result.active.value).toBe(false)
+    expect(result.polling.value).toBe(false)
+    unmount()
+  })
 })

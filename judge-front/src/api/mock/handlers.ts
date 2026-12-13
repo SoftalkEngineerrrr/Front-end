@@ -16,7 +16,7 @@ export function routeMockRequest(
   const teacher = handleTeacherRoute(method, seg, query, body)
   if (teacher.handled) return teacher.value
 
-  const admin = handleAdminRoute(method, seg, query, body)
+  const admin = handleAdminRoute(method, seg, query, body, headers)
   if (admin.handled) return admin.value
 
   throw new MockError(404, 'NO_ROUTE', `Mock 未实现该接口：${method} ${seg.join('/')}`)

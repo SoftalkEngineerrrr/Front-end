@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
@@ -18,7 +18,11 @@ const error = ref('')
 const publishing = ref(false)
 
 const canPublish = computed(
-  () => Boolean(summary.value) && !summary.value!.published && summary.value!.blockers.length === 0
+  () =>
+    Boolean(summary.value) &&
+    summary.value!.state === 'GRADING' &&
+    !summary.value!.published &&
+    summary.value!.blockers.length === 0
 )
 
 const average = computed(() => {
@@ -30,18 +34,26 @@ const average = computed(() => {
 
 const notJoined = computed(() => (summary.value?.rows ?? []).filter((row) => !row.joinedAt).length)
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = ''
   try {
-    summary.value = await teacherApi.grades(examId.value)
+    const result = await teacherApi.grades(examId.value)
+    if (seq !== loadSeq) return
+    summary.value = result
   } catch (e) {
+    if (seq !== loadSeq) return
+    summary.value = null
     error.value = describeError(e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
+watch(examId, () => void load())
 onMounted(() => void load())
 
 async function publish() {

@@ -47,11 +47,8 @@ export function handleStudentRoute(
   /* ------------------------------ 认证 ------------------------------ */
   if (a === 'auth' && b === 'login' && method === 'POST') {
     const user = users.find((u) => u.username === payload.username)
-    if (!user || user.password !== payload.password) {
+    if (!user || user.password !== payload.password || user.status === 'DISABLED') {
       throw new MockError(401, 'INVALID_CREDENTIALS', '用户名或密码错误')
-    }
-    if (user.status === 'DISABLED') {
-      throw new MockError(403, 'ACCOUNT_DISABLED', '账户已停用，请联系管理员')
     }
     setSessionUserId(user.id)
     const me: MeResponse = { user: toPublicUser(user), serverTime: iso(now()) }
@@ -92,7 +89,7 @@ export function handleStudentRoute(
     const problem = findProblem(b)
     const version = readyVersion(problem)
     if (!version) throw new MockError(409, 'VERSION_NOT_READY', '该题暂无已发布版本')
-    if (problem.visibility === 'PRIVATE' && problem.ownerId !== user.id && user.role === 'STUDENT') {
+    if (problem.visibility === 'PRIVATE' && problem.ownerId !== user.id && user.role !== 'ADMIN') {
       throw new MockError(404, 'RESOURCE_NOT_FOUND', '题目不存在或不可见')
     }
     const detail: ProblemDetail = {
@@ -235,11 +232,19 @@ export function handleStudentRoute(
     const user = currentUser()
     const context = query.get('context') ?? ''
     const statusFilter = query.get('status') ?? ''
+    const verdictFilter = query.get('verdict') ?? ''
     const problemIdFilter = query.get('problemId') ?? ''
+    const examIdFilter = query.get('examId') ?? ''
+    const ownedExamIds = new Set(exams.filter((e) => e.ownerId === user.id).map((e) => e.id))
     const rows = [...submissions.values()]
-      .filter((s) => (user.role === 'STUDENT' ? s.userId === user.id : true))
+      .filter((s) => {
+        if (user.role === 'ADMIN') return true
+        if (user.role === 'TEACHER') return s.userId === user.id || (s.examId !== null && ownedExamIds.has(s.examId))
+        return s.userId === user.id
+      })
       .filter((s) => (context ? s.contextType === context : true))
       .filter((s) => (problemIdFilter ? s.problemId === problemIdFilter : true))
+      .filter((s) => (examIdFilter ? s.examId === examIdFilter : true))
       .sort((x, y) => y.acceptedAtMs - x.acceptedAtMs)
       .map<SubmissionListItem>((s) => {
         const detail = submissionDetail(s, user)
@@ -256,6 +261,7 @@ export function handleStudentRoute(
         }
       })
       .filter((item) => (statusFilter ? item.status === statusFilter : true))
+      .filter((item) => (verdictFilter ? item.verdict === verdictFilter : true))
     return { handled: true, value: paginate(rows, query) }
   }
 
@@ -270,7 +276,10 @@ export function handleStudentRoute(
   if (a === 'exams' && !b && method === 'GET') {
     const user = currentUser()
     const rows = exams
-      .filter((e) => e.ownerId === user.id || e.members.includes(user.id))
+      .filter((e) => {
+        if (e.ownerId === user.id || user.role === 'ADMIN') return true
+        return e.members.includes(user.id) && examStateOf(e) !== 'DRAFT'
+      })
       .map((e) => toExamSummary(e, user))
       .sort((x, y) => Date.parse(y.startAt) - Date.parse(x.startAt))
     return { handled: true, value: paginate(rows, query) }
@@ -279,11 +288,11 @@ export function handleStudentRoute(
   if (a === 'exams' && b && !c && method === 'GET') {
     const user = currentUser()
     const exam = findExam(b)
-    if (exam.ownerId !== user.id && !exam.members.includes(user.id)) {
+    const state = examStateOf(exam)
+    const isOwner = exam.ownerId === user.id || user.role === 'ADMIN'
+    if (!isOwner && (!exam.members.includes(user.id) || state === 'DRAFT')) {
       throw new MockError(404, 'RESOURCE_NOT_FOUND', '考试不存在或不可见')
     }
-    const state = examStateOf(exam)
-    const isOwner = exam.ownerId === user.id
     const visible = isOwner || state === 'RUNNING' || state === 'GRADING' || state === 'CLOSED'
     const items = paperItemsOf(exam)
     const record = examRecordFor(exam.id, user.id)
@@ -322,8 +331,8 @@ export function handleStudentRoute(
       throw new MockError(403, 'NOT_A_MEMBER', '你不在本次考试的名单中')
     }
     const state = examStateOf(exam)
-    if (state === 'CANCELED' || state === 'DRAFT') {
-      throw new MockError(409, 'EXAM_NOT_AVAILABLE', '考试未发布或已取消')
+    if (state !== 'RUNNING') {
+      throw new MockError(409, 'EXAM_NOT_RUNNING', '仅进行中的考试允许进入')
     }
     let record = examRecordFor(exam.id, user.id)
     if (!record) {
@@ -371,35 +380,42 @@ export function handleStudentRoute(
   if (a === 'exams' && b && c === 'my-grade' && method === 'GET') {
     const user = currentUser()
     const exam = findExam(b)
+    const state = examStateOf(exam)
+    if (state === 'DRAFT' || (!exam.members.includes(user.id) && exam.ownerId !== user.id && user.role !== 'ADMIN')) {
+      throw new MockError(404, 'RESOURCE_NOT_FOUND', '考试不存在或不可见')
+    }
     const published = Boolean(exam.gradesPublishedAt)
     const record = examRecordFor(exam.id, user.id)
-    const items = paperItemsOf(exam).map<MyGrade['items'][number]>((item) => {
-      const subs = [...submissions.values()]
-        .filter((s) => s.examId === exam.id && s.userId === user.id && s.problemId === item.problemId)
-        .sort((x, y) => y.acceptedAtMs - x.acceptedAtMs)
-      const best = subs.find((s) => {
-        const detail = submissionDetail(s, user)
-        return detail.status === 'FINISHED' && detail.verdict === 'AC'
-      })
-      const latest = subs[0]
-      const verdict = latest ? submissionDetail(latest, user).verdict : null
-      return {
-        problemId: item.problemId,
-        title: item.title,
-        ordinal: item.ordinal,
-        fullScore: item.fullScore,
-        score: published ? (best ? item.fullScore : 0) : 0,
-        verdict,
-        submissionId: latest?.id ?? null
-      }
-    })
+    const paperItems = paperItemsOf(exam)
+    const items = published
+      ? paperItems.map<MyGrade['items'][number]>((item) => {
+          const subs = [...submissions.values()]
+            .filter((s) => s.examId === exam.id && s.userId === user.id && s.problemId === item.problemId)
+            .sort((x, y) => y.acceptedAtMs - x.acceptedAtMs)
+          const best = subs.find((s) => {
+            const detail = submissionDetail(s, user)
+            return detail.status === 'FINISHED' && detail.verdict === 'AC'
+          })
+          const latest = subs[0]
+          const verdict = latest ? submissionDetail(latest, user).verdict : null
+          return {
+            problemId: item.problemId,
+            title: item.title,
+            ordinal: item.ordinal,
+            fullScore: item.fullScore,
+            score: best ? item.fullScore : 0,
+            verdict,
+            submissionId: latest?.id ?? null
+          }
+        })
+      : []
     return {
       handled: true,
       value: {
         examId: exam.id,
         examTitle: exam.title,
-        totalScore: record?.totalScore ?? null,
-        maxScore: items.reduce((sum, i) => sum + i.fullScore, 0),
+        totalScore: published ? (record?.totalScore ?? 0) : null,
+        maxScore: paperItems.reduce((sum, i) => sum + i.fullScore, 0),
         publishedAt: exam.gradesPublishedAt ? iso(exam.gradesPublishedAt) : null,
         published,
         items

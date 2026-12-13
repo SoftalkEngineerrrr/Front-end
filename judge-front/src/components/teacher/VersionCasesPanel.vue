@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { teacherApi } from '@/api/client'
 import { describeError } from '@/api/http'
 import StateTag from '@/components/StateTag.vue'
@@ -15,16 +15,24 @@ const props = defineProps<{
 
 const emit = defineEmits<{ updated: [draft: ProblemVersionDraft] }>()
 
+const saving = ref(false)
 const caseForm = ref({
   ordinal: 1,
   isSample: false,
   input: '',
-  expected: ''
+  expected: '',
+  clearInput: false,
+  clearExpected: false
 })
+
+const editingExisting = computed(() =>
+  props.cases.some((c) => c.ordinal === Number(caseForm.value.ordinal))
+)
 
 watch(
   () => props.cases,
   (list) => {
+    if (saving.value) return
     const nextOrdinal = Math.min(10, (list.reduce((max, c) => Math.max(max, c.ordinal), 0) || 0) + 1)
     caseForm.value.ordinal = nextOrdinal
   },
@@ -37,34 +45,77 @@ function editCase(ordinal: number) {
   caseForm.value.isSample = target?.isSample ?? false
   caseForm.value.input = ''
   caseForm.value.expected = ''
-  toast.info('已选中测试点', `序号 #${ordinal}，重新填写内容即可覆盖`)
+  caseForm.value.clearInput = false
+  caseForm.value.clearExpected = false
+  toast.info('已选中测试点', `序号 #${ordinal}，仅填写需更新的一侧即可保留另一侧原内容`)
 }
 
 async function saveCase() {
-  if (!caseForm.value.input && !caseForm.value.expected) {
+  if (saving.value) return
+  const ordinal = Number(caseForm.value.ordinal)
+  if (!Number.isInteger(ordinal) || ordinal < 1 || ordinal > 10) {
+    toast.warn('测试点序号必须为 1–10 的整数')
+    return
+  }
+
+  const isUpdate = editingExisting.value
+  const shouldUploadInput = !isUpdate || caseForm.value.input.length > 0 || caseForm.value.clearInput
+  const shouldUploadExpected =
+    !isUpdate || caseForm.value.expected.length > 0 || caseForm.value.clearExpected
+
+  if (!shouldUploadInput && !shouldUploadExpected) {
+    toast.warn('请填写要更新的输入或期望输出，或勾选显式清空')
+    return
+  }
+  if (!isUpdate && !caseForm.value.input && !caseForm.value.expected) {
     toast.warn('请至少填写输入或答案内容')
     return
   }
+
+  saving.value = true
+  let uploadedInput = false
   try {
-    await teacherApi.uploadCase(props.versionId, {
-      ordinal: caseForm.value.ordinal,
-      isSample: caseForm.value.isSample,
-      kind: 'input',
-      content: caseForm.value.input
-    })
-    const value = await teacherApi.uploadCase(props.versionId, {
-      ordinal: caseForm.value.ordinal,
-      isSample: caseForm.value.isSample,
-      kind: 'expected',
-      content: caseForm.value.expected
-    })
-    emit('updated', value)
+    let latest: ProblemVersionDraft | null = null
+    if (shouldUploadInput) {
+      latest = await teacherApi.uploadCase(props.versionId, {
+        ordinal,
+        isSample: caseForm.value.isSample,
+        kind: 'input',
+        content: caseForm.value.clearInput ? '' : caseForm.value.input
+      })
+      uploadedInput = true
+      emit('updated', latest)
+    }
+    if (shouldUploadExpected) {
+      latest = await teacherApi.uploadCase(props.versionId, {
+        ordinal,
+        isSample: caseForm.value.isSample,
+        kind: 'expected',
+        content: caseForm.value.clearExpected ? '' : caseForm.value.expected
+      })
+      emit('updated', latest)
+    }
     caseForm.value.input = ''
     caseForm.value.expected = ''
-    caseForm.value.ordinal = Math.min(10, caseForm.value.ordinal + 1)
-    toast.success(`测试点 #${value.cases.length} 已保存`)
+    caseForm.value.clearInput = false
+    caseForm.value.clearExpected = false
+    if (!isUpdate) {
+      caseForm.value.ordinal = Math.min(10, ordinal + 1)
+    }
+    toast.success(`测试点 #${ordinal} 已保存`)
   } catch (e) {
-    toast.error('测试点保存失败', describeError(e))
+    if (uploadedInput && shouldUploadExpected) {
+      toast.error(
+        `测试点 #${ordinal} 输入已保存，但期望输出保存失败`,
+        `${describeError(e)}（请直接重新保存期望输出）`
+      )
+      caseForm.value.input = ''
+      caseForm.value.clearInput = false
+    } else {
+      toast.error('测试点保存失败', describeError(e))
+    }
+  } finally {
+    saving.value = false
   }
 }
 </script>
@@ -133,15 +184,40 @@ async function saveCase() {
           </label>
         </div>
         <label class="field mt-8">
-          <span class="field__label">输入</span>
-          <textarea v-model="caseForm.input" class="textarea textarea--code" rows="3" :readonly="!editable" />
+          <div class="row row--between">
+            <span class="field__label">输入</span>
+            <label v-if="editingExisting" class="checkbox small">
+              <input v-model="caseForm.clearInput" type="checkbox" :disabled="!editable || saving" />
+              显式清空原输入
+            </label>
+          </div>
+          <textarea
+            v-model="caseForm.input"
+            class="textarea textarea--code"
+            rows="3"
+            :readonly="!editable || saving"
+            :placeholder="editingExisting ? '留空则保留该测试点原有输入' : ''"
+          />
         </label>
         <label class="field mt-8">
-          <span class="field__label">期望输出</span>
-          <textarea v-model="caseForm.expected" class="textarea textarea--code" rows="3" :readonly="!editable" />
+          <div class="row row--between">
+            <span class="field__label">期望输出</span>
+            <label v-if="editingExisting" class="checkbox small">
+              <input v-model="caseForm.clearExpected" type="checkbox" :disabled="!editable || saving" />
+              显式清空原期望输出
+            </label>
+          </div>
+          <textarea
+            v-model="caseForm.expected"
+            class="textarea textarea--code"
+            rows="3"
+            :readonly="!editable || saving"
+            :placeholder="editingExisting ? '留空则保留该测试点原有期望输出' : ''"
+          />
         </label>
-        <button class="btn btn--block mt-12" type="button" :disabled="!editable" @click="saveCase">
-          保存测试点
+        <button class="btn btn--block mt-12" type="button" :disabled="!editable || saving" @click="saveCase">
+          <span v-if="saving" class="spinner spinner--dark" aria-hidden="true" />
+          {{ saving ? '保存中…' : editingExisting ? `更新测试点 #${caseForm.ordinal}` : '保存测试点' }}
         </button>
         <p class="field__hint mt-8">
           单文件保存：服务端校验大小与哈希后按内容摘要存为只读对象；文件路径由服务端生成。

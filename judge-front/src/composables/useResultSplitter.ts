@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { onBeforeUnmount, ref, type Ref } from 'vue'
 
 const RESULT_MIN = 150
 const RESULT_DEFAULT = 280
@@ -9,12 +9,17 @@ const RESULT_STORAGE_KEY = 'judge.resultPanelHeight'
  */
 export function useResultSplitter(containerRef: Ref<HTMLElement | null>) {
   const readSaved = (): number => {
-    const raw = Number(localStorage.getItem(RESULT_STORAGE_KEY))
-    return Number.isFinite(raw) && raw >= RESULT_MIN ? raw : RESULT_DEFAULT
+    try {
+      const raw = Number(localStorage.getItem(RESULT_STORAGE_KEY))
+      return Number.isFinite(raw) && raw >= RESULT_MIN ? raw : RESULT_DEFAULT
+    } catch {
+      return RESULT_DEFAULT
+    }
   }
 
   const dragging = ref(false)
   const height = ref(readSaved())
+  let activeCleanup: (() => void) | null = null
 
   function clamp(value: number): number {
     const total = containerRef.value?.clientHeight ?? window.innerHeight
@@ -23,11 +28,25 @@ export function useResultSplitter(containerRef: Ref<HTMLElement | null>) {
   }
 
   function persist(): void {
-    localStorage.setItem(RESULT_STORAGE_KEY, String(Math.round(height.value)))
+    try {
+      localStorage.setItem(RESULT_STORAGE_KEY, String(Math.round(height.value)))
+    } catch {
+      /* 存储受限时静默忽略 */
+    }
+  }
+
+  function cleanupDrag(save: boolean): void {
+    if (!activeCleanup) return
+    const fn = activeCleanup
+    activeCleanup = null
+    fn()
+    dragging.value = false
+    if (save) persist()
   }
 
   function startResize(event: PointerEvent): void {
     if (window.innerWidth <= 1024) return
+    cleanupDrag(false)
     dragging.value = true
     const startY = event.clientY
     const startHeight = height.value
@@ -35,17 +54,21 @@ export function useResultSplitter(containerRef: Ref<HTMLElement | null>) {
     const onMove = (moveEvent: PointerEvent) => {
       height.value = clamp(startHeight + (startY - moveEvent.clientY))
     }
-    const onUp = () => {
-      dragging.value = false
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      persist()
-    }
+    const onEnd = () => cleanupDrag(true)
+    const onCancel = () => cleanupDrag(false)
 
     window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onCancel)
+    activeCleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onCancel)
+    }
     event.preventDefault()
   }
+
+  onBeforeUnmount(() => cleanupDrag(false))
 
   function onKeydown(event: KeyboardEvent): void {
     const step = event.shiftKey ? 60 : 20

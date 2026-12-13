@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ROLE_HOME } from '@/router'
@@ -22,7 +22,7 @@ const navItems: NavItem[] = [
   { label: '题库管理', to: '/teacher/problems', roles: ['TEACHER', 'ADMIN'], group: 'manage' },
   { label: '试卷', to: '/teacher/papers', roles: ['TEACHER', 'ADMIN'], group: 'manage' },
   { label: '考试管理', to: '/teacher/exams', roles: ['TEACHER', 'ADMIN'], group: 'manage' },
-  { label: '评测运维', to: '/admin/tasks', roles: ['ADMIN', 'TEACHER'], group: 'manage' },
+  { label: '评测运维', to: '/admin/tasks', roles: ['ADMIN'], group: 'manage' },
   { label: '账户', to: '/admin/users', roles: ['ADMIN'], group: 'manage' }
 ]
 
@@ -30,6 +30,30 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const menuOpen = ref(false)
+const userMenuHost = ref<HTMLElement | null>(null)
+
+function onDocumentClick(event: MouseEvent) {
+  if (!menuOpen.value) return
+  const target = event.target as Node | null
+  if (target && userMenuHost.value?.contains(target)) return
+  menuOpen.value = false
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && menuOpen.value) {
+    menuOpen.value = false
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onDocumentKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onDocumentKeydown)
+})
 
 const mainNav = computed(() =>
   auth.role ? navItems.filter((item) => item.group === 'main' && item.roles.includes(auth.role as Role)) : []
@@ -101,8 +125,14 @@ const homePath = computed(() => (auth.role ? ROLE_HOME[auth.role as Role] ?? '/p
             Mock
           </span>
 
-          <div class="user">
-            <button class="user__btn" type="button" @click="menuOpen = !menuOpen">
+          <div ref="userMenuHost" class="user">
+            <button
+              class="user__btn"
+              type="button"
+              :aria-expanded="menuOpen"
+              aria-haspopup="menu"
+              @click="menuOpen = !menuOpen"
+            >
               <span class="user__avatar" aria-hidden="true">
                 {{ auth.displayName.slice(0, 1) || '?' }}
               </span>
@@ -111,13 +141,16 @@ const homePath = computed(() => (auth.role ? ROLE_HOME[auth.role as Role] ?? '/p
               <span class="user__caret" aria-hidden="true">▾</span>
             </button>
 
-            <div v-if="menuOpen" class="user__menu" @mouseleave="menuOpen = false">
+            <div v-if="menuOpen" class="user__menu" role="menu">
               <div class="user__menu-head">
                 <strong>{{ auth.displayName }}</strong>
                 <span class="muted small mono">{{ auth.user?.username }} · {{ roleLabel }}</span>
               </div>
               <RouterLink v-if="auth.role === 'STUDENT'" to="/submissions" class="user__menu-item" @click="menuOpen = false">
                 我的提交记录
+              </RouterLink>
+              <RouterLink v-else-if="auth.role === 'ADMIN'" to="/admin/tasks" class="user__menu-item" @click="menuOpen = false">
+                评测运维
               </RouterLink>
               <RouterLink v-else to="/teacher/problems" class="user__menu-item" @click="menuOpen = false">
                 教学管理

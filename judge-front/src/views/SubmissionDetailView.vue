@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { submissionApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
@@ -47,24 +47,33 @@ const poller = usePolling<SubmissionDetail>({
   suggestedDelayMs: () => detail.value?.pollAfterMs ?? null
 })
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
+  const currentId = id.value
+  poller.stop()
   loading.value = true
   error.value = ''
   try {
-    const value = await submissionApi.detail(id.value)
+    const value = await submissionApi.detail(currentId)
+    if (seq !== loadSeq) return
     detail.value = value
-    if (!isTerminal(value)) poller.start(true)
+    if (!isTerminal(value)) poller.start(false)
   } catch (e) {
+    if (seq !== loadSeq) return
+    detail.value = null
     if (e instanceof ApiError && e.status === 404) {
       error.value = '提交不存在，或你没有查看它的权限'
     } else {
       error.value = describeError(e)
     }
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
+watch(id, () => void load())
 onMounted(() => void load())
 
 const examHardHide = computed(() => {
@@ -268,11 +277,12 @@ function copyText(text: string, label: string) {
             </tbody>
           </table>
         </div>
+      </section>
 
-        <div v-if="detail.compileLog" class="mt-16">
-          <h3 class="section-heading">编译日志（截断至 64 KB，已清除主机路径）</h3>
-          <pre class="code-block">{{ detail.compileLog }}</pre>
-        </div>
+      <!-- 编译日志（仅源自本人提交源码，VERDICT_ONLY 下允许查看，与 ResultPanel 和后端一致） -->
+      <section v-if="detail.compileLog" class="mt-16">
+        <h3 class="section-heading">编译日志（截断至 64 KB，已清除主机路径）</h3>
+        <pre class="code-block">{{ detail.compileLog }}</pre>
       </section>
 
       <!-- 源代码 -->

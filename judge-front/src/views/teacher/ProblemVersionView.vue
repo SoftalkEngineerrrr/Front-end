@@ -7,18 +7,33 @@
  * - 状态机：DRAFT → VALIDATING → READY；VALIDATING 与 READY 不可编辑（BR-04）；
  * - 校验复用评测链路：发起校验得到一个 VALIDATION 提交，轮询其状态即可（§5.3.4 说明）。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
 import MarkdownView from '@/components/MarkdownView.vue'
 import StateTag from '@/components/StateTag.vue'
 import VersionCasesPanel from '@/components/teacher/VersionCasesPanel.vue'
-import { VERSION_STATUS_LABEL, type ProblemVersionDraft, type RunLimits } from '@/api/types'
+import {
+  MAX_MEMORY_LIMIT_KB,
+  MAX_OUTPUT_LIMIT_BYTES,
+  MAX_TIME_LIMIT_MS,
+  MAX_WALL_LIMIT_MS,
+  MIN_MEMORY_LIMIT_KB,
+  MIN_OUTPUT_LIMIT_BYTES,
+  MIN_TIME_LIMIT_MS,
+  MIN_WALL_LIMIT_MS,
+  VERSION_STATUS_LABEL,
+  type ProblemVersionDraft,
+  type RunLimits
+} from '@/api/types'
+import { usePolling } from '@/composables/usePolling'
+import { useAuthStore } from '@/stores/auth'
 import { formatBytes, formatDateTime, formatMemory, formatMs } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
 const route = useRoute()
+const auth = useAuthStore()
 const versionId = computed(() => String(route.params.versionId))
 
 const draft = ref<ProblemVersionDraft | null>(null)
@@ -55,7 +70,10 @@ const outputLimitMb = computed<number>({
   set: (value) => {
     const mb = Number(value)
     if (!Number.isFinite(mb) || mb <= 0) return
-    form.value.limits.outputLimitBytes = Math.round(mb * 1024 * 1024)
+    form.value.limits.outputLimitBytes = Math.min(
+      MAX_OUTPUT_LIMIT_BYTES,
+      Math.max(MIN_OUTPUT_LIMIT_BYTES, Math.round(mb * 1024 * 1024))
+    )
     markDirty()
   }
 })
@@ -77,20 +95,67 @@ const readVersionNote = computed(() => {
   return `当前状态：${VERSION_STATUS_LABEL[value.status]}`
 })
 
-let pollTimer: number | null = null
+function refStorageKey(vId: string): string {
+  return `judge.refSource.${auth.user?.id ?? 'anon'}.${vId}`
+}
+
+function readRefSource(vId: string): string {
+  try {
+    return sessionStorage.getItem(refStorageKey(vId)) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeRefSource(vId: string, source: string): void {
+  try {
+    sessionStorage.setItem(refStorageKey(vId), source)
+  } catch {
+    /* sessionStorage 受限时静默跳过 */
+  }
+}
+
+let loadSeq = 0
+
+const validationPoller = usePolling<ProblemVersionDraft>({
+  fetcher: async () => {
+    const targetId = draft.value?.id ?? versionId.value
+    const value = await teacherApi.version(targetId)
+    if (targetId !== versionId.value) return value
+    draft.value = value
+    if (value.status !== 'VALIDATING') {
+      if (value.status === 'READY') {
+        toast.success('校验通过，版本已就绪', '现在可以作为公开入口或加入试卷')
+      } else {
+        toast.error('校验未通过', value.validationNote ?? '版本已回到 DRAFT，请修正后重新校验')
+      }
+      syncForm(value)
+    }
+    return value
+  },
+  shouldContinue: (value) => value.status === 'VALIDATING' && value.id === versionId.value,
+  minDelayMs: 2000,
+  maxDelayMs: 5000
+})
 
 async function load(silent = false) {
+  const seq = ++loadSeq
+  const currentId = versionId.value
   if (!silent) loading.value = true
   error.value = ''
   try {
-    const value = await teacherApi.version(versionId.value)
+    const value = await teacherApi.version(currentId)
+    if (seq !== loadSeq) return
     draft.value = value
     if (!dirty.value) syncForm(value)
-    if (value.status === 'VALIDATING') startValidationPolling()
+    if (value.status === 'VALIDATING') validationPoller.start(false)
+    else validationPoller.stop()
   } catch (e) {
+    if (seq !== loadSeq) return
+    if (!silent) draft.value = null
     error.value = describeError(e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -103,22 +168,64 @@ function syncForm(value: ProblemVersionDraft) {
   }
 }
 
-onMounted(async () => {
+watch(versionId, async (nextId) => {
+  validationPoller.stop()
+  dirty.value = false
+  referenceSource.value = readRefSource(nextId)
   await load()
-  const stored = localStorage.getItem('judge.referenceSource')
-  if (stored) referenceSource.value = stored
 })
 
-onBeforeUnmount(() => {
-  if (pollTimer) window.clearInterval(pollTimer)
+onMounted(async () => {
+  referenceSource.value = readRefSource(versionId.value)
+  await load()
 })
 
 function markDirty() {
   dirty.value = true
 }
 
+function validateLimits(limits: RunLimits): string | null {
+  if (
+    !Number.isInteger(limits.timeLimitMs) ||
+    limits.timeLimitMs < MIN_TIME_LIMIT_MS ||
+    limits.timeLimitMs > MAX_TIME_LIMIT_MS
+  ) {
+    return `CPU 上限必须在 ${MIN_TIME_LIMIT_MS}–${MAX_TIME_LIMIT_MS} ms 之间`
+  }
+  if (
+    !Number.isInteger(limits.wallLimitMs) ||
+    limits.wallLimitMs < MIN_WALL_LIMIT_MS ||
+    limits.wallLimitMs > MAX_WALL_LIMIT_MS
+  ) {
+    return `Wall 上限必须在 ${MIN_WALL_LIMIT_MS}–${MAX_WALL_LIMIT_MS} ms 之间`
+  }
+  if (limits.wallLimitMs < limits.timeLimitMs) {
+    return 'Wall 上限不得小于 CPU 上限'
+  }
+  if (
+    !Number.isInteger(limits.memoryLimitKb) ||
+    limits.memoryLimitKb < MIN_MEMORY_LIMIT_KB ||
+    limits.memoryLimitKb > MAX_MEMORY_LIMIT_KB
+  ) {
+    return `内存上限必须在 ${MIN_MEMORY_LIMIT_KB / 1024}–${MAX_MEMORY_LIMIT_KB / 1024} MB 之间`
+  }
+  if (
+    !Number.isInteger(limits.outputLimitBytes) ||
+    limits.outputLimitBytes < MIN_OUTPUT_LIMIT_BYTES ||
+    limits.outputLimitBytes > MAX_OUTPUT_LIMIT_BYTES
+  ) {
+    return `输出上限必须在 ${MIN_OUTPUT_LIMIT_BYTES / 1024} KB–1 MB 之间`
+  }
+  return null
+}
+
 async function save() {
-  if (!draft.value) return
+  if (!draft.value || saving.value) return
+  const limitErr = validateLimits(form.value.limits)
+  if (limitErr) {
+    toast.warn('评测限制不合法', limitErr)
+    return
+  }
   saving.value = true
   try {
     const value = await teacherApi.saveVersion(draft.value.id, {
@@ -147,43 +254,26 @@ async function save() {
 }
 
 async function validateVersion() {
-  if (!draft.value) return
+  if (!draft.value || validating.value) return
+  if (dirty.value) {
+    toast.warn('存在未保存的草稿修改', '请先点击「保存草稿」后再发起校验')
+    return
+  }
   if (!referenceSource.value.trim()) {
     toast.warn('请粘贴参考程序源码')
     return
   }
   validating.value = true
   try {
-    localStorage.setItem('judge.referenceSource', referenceSource.value)
+    writeRefSource(draft.value.id, referenceSource.value)
     await teacherApi.validate(draft.value.id, referenceSource.value)
     toast.success('校验任务已入队', '校验通过与内容摘要一致后版本自动变为 READY')
-    dirty.value = false
     await load(true)
   } catch (e) {
     toast.error('发起校验失败', describeError(e))
   } finally {
     validating.value = false
   }
-}
-
-function startValidationPolling() {
-  if (pollTimer) return
-  pollTimer = window.setInterval(async () => {
-    if (!draft.value) return
-    const value = await teacherApi.version(draft.value.id).catch(() => null)
-    if (!value) return
-    draft.value = value
-    if (value.status !== 'VALIDATING') {
-      if (pollTimer) window.clearInterval(pollTimer)
-      pollTimer = null
-      if (value.status === 'READY') {
-        toast.success('校验通过，版本已就绪', '现在可以作为公开入口或加入试卷')
-      } else {
-        toast.error('校验未通过', value.validationNote ?? '版本已回到 DRAFT，请修正后重新校验')
-      }
-      syncForm(value)
-    }
-  }, 2000)
 }
 
 async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
@@ -361,14 +451,14 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
                   />
                 </label>
                 <label class="field">
-                  <span class="field__label">输出上限（MB）</span>
+                  <span class="field__label">输出上限（MB，最大 1 MB）</span>
                   <input
                     v-model.number="outputLimitMb"
                     class="input"
                     type="number"
-                    min="0.5"
-                    max="16"
-                    step="0.5"
+                    min="0.06"
+                    max="1"
+                    step="0.06"
                     :disabled="!editable"
                   />
                 </label>
@@ -418,8 +508,12 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
                 </RouterLink>
               </div>
 
-              <div v-if="draft.validationNote" class="alert alert--danger">
-                <span class="alert__icon">!</span>
+              <div
+                v-if="draft.validationNote"
+                class="alert"
+                :class="ready ? 'alert--info' : 'alert--danger'"
+              >
+                <span class="alert__icon">{{ ready ? 'i' : '!' }}</span>
                 <span>{{ draft.validationNote }}</span>
               </div>
 

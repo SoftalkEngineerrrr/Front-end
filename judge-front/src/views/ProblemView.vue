@@ -25,7 +25,7 @@ import ProblemStatement from '@/components/workbench/ProblemStatement.vue'
 import ResultPanel from '@/components/workbench/ResultPanel.vue'
 import { useCodeDraft } from '@/composables/useCodeDraft'
 import { useSubmission } from '@/composables/useSubmission'
-import { formatBytes, formatDateTime, formatMemory, formatMs } from '@/utils/format'
+import { formatBytes, formatDateTime, formatMemory, formatMs, utf8ByteLength } from '@/utils/format'
 
 type TabKey = 'statement' | 'submit' | 'submissions' | 'stats'
 
@@ -40,33 +40,41 @@ const loading = ref(true)
 const error = ref('')
 
 const availableLanguages = computed<Language[]>(() => problem.value?.languages ?? ['CPP17'])
-const { sourceCode, language, draftFrom, showDraftBanner, prepare, discard } = useCodeDraft(
+const { sourceCode, language, draftFrom, showDraftBanner, prepare, flush, discard } = useCodeDraft(
   problem,
   CONTEXT_KEY,
   availableLanguages
 )
 
+const codeOverLimit = computed(() => utf8ByteLength(sourceCode.value) > SOURCE_CODE_LIMIT_BYTES)
+
 const mySubmissions = ref<SubmissionListItem[]>([])
 const mySubmissionsLoading = ref(false)
 const mySubmissionsError = ref('')
 const mySubmissionsLoaded = ref(false)
+let submissionsSeq = 0
+let problemSeq = 0
 
 async function loadMySubmissions() {
+  const seq = ++submissionsSeq
+  const currentId = problemId.value
   mySubmissionsLoading.value = true
   mySubmissionsError.value = ''
   try {
     const result = await submissionApi.list({
       page: 1,
       size: 100,
-      problemId: problemId.value
+      problemId: currentId
     })
-    mySubmissions.value = result.items.filter((item) => item.problemId === problemId.value)
+    if (seq !== submissionsSeq) return
+    mySubmissions.value = result.items.filter((item) => item.problemId === currentId)
     mySubmissionsLoaded.value = true
   } catch (e) {
+    if (seq !== submissionsSeq) return
     mySubmissionsError.value = describeError(e)
     mySubmissions.value = []
   } finally {
-    mySubmissionsLoading.value = false
+    if (seq === submissionsSeq) mySubmissionsLoading.value = false
   }
 }
 
@@ -89,17 +97,22 @@ const {
 })
 
 async function loadProblem() {
+  const seq = ++problemSeq
+  const currentId = problemId.value
   loading.value = true
   error.value = ''
   try {
-    problem.value = await problemApi.detail(problemId.value)
+    const detail = await problemApi.detail(currentId)
+    if (seq !== problemSeq) return
+    problem.value = detail
     prepare()
-    await restoreLast(CONTEXT_KEY, problemId.value)
+    await restoreLast(CONTEXT_KEY, currentId)
   } catch (e) {
+    if (seq !== problemSeq) return
     error.value = describeError(e)
     problem.value = null
   } finally {
-    loading.value = false
+    if (seq === problemSeq) loading.value = false
   }
 }
 
@@ -110,6 +123,8 @@ watch(activeTab, (next) => {
 })
 
 watch(problemId, async () => {
+  flush()
+  problem.value = null
   activeTab.value = 'statement'
   mySubmissionsLoaded.value = false
   mySubmissions.value = []
@@ -120,7 +135,7 @@ watch(problemId, async () => {
 onMounted(() => void loadProblem())
 
 async function onSubmit() {
-  if (!problem.value) return
+  if (!problem.value || codeOverLimit.value) return
   const ok = await submit({
     problemId: problem.value.id,
     contextKey: CONTEXT_KEY,
@@ -235,7 +250,7 @@ const tabs: { key: TabKey; label: string }[] = [
             <button
               class="btn btn--primary btn--sm"
               type="button"
-              :disabled="submitting || !sourceCode.trim()"
+              :disabled="submitting || !sourceCode.trim() || codeOverLimit"
               @click="onSubmit"
             >
               <span v-if="submitting" class="spinner" aria-hidden="true" />
@@ -252,7 +267,13 @@ const tabs: { key: TabKey; label: string }[] = [
             :submitting="submitting"
             :submit-error="submitError"
             :submit-notice="submitNotice"
-            :submit-blocked-reason="!sourceCode.trim() ? '请输入代码后提交' : ''"
+            :submit-blocked-reason="
+              !sourceCode.trim()
+                ? '请输入代码后提交'
+                : codeOverLimit
+                  ? `代码长度超出 ${SOURCE_CODE_LIMIT_BYTES} 字节上限`
+                  : ''
+            "
             :has-idempotency-key="Boolean(idempotencyKey)"
             :show-draft-banner="showDraftBanner"
             :draft-from="draftFrom"

@@ -10,6 +10,7 @@
  * 这里不做任何业务规则判断——资格、时间、配额一律由后端裁决（BR-01、§5.4）。
  */
 import type { ApiErrorBody, PageQuery } from './types'
+import { uuid } from '@/utils/id'
 
 export class ApiError extends Error {
   readonly status: number
@@ -39,8 +40,15 @@ export class ApiError extends Error {
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1'
 export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'false') === 'true'
+export const DEFAULT_TIMEOUT_MS = 15_000
 
 let csrfOverride: string | null = null
+let unauthorizedHandler: (() => void) | null = null
+
+/** 注册全局 401 会话失效处理函数（清理本地会话状态并跳转登录页）。 */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler
+}
 
 /** 登录响应若下发 token 可在此注入；否则回退到同源 Cookie。 */
 export function setCsrfToken(token: string | null): void {
@@ -52,7 +60,30 @@ export function getCsrfToken(): string | null {
   const names = ['csrf_token', 'XSRF-TOKEN', 'csrftoken']
   for (const raw of document.cookie.split(';')) {
     const [k, ...rest] = raw.trim().split('=')
-    if (names.includes(k)) return decodeURIComponent(rest.join('='))
+    if (!names.includes(k)) continue
+    const value = rest.join('=')
+    if (!value) continue
+    try {
+      return decodeURIComponent(value)
+    } catch {
+      return value
+    }
+  }
+  return null
+}
+
+/** 解析 RFC 7231 Retry-After 头（支持非负秒数或 HTTP-date），非法值返回 null 避免 NaN。 */
+export function parseRetryAfter(header: string | null): number | null {
+  if (!header) return null
+  const trimmed = header.trim()
+  if (!trimmed) return null
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    const sec = Number(trimmed)
+    return Number.isFinite(sec) && sec >= 0 ? Math.round(sec * 1000) : null
+  }
+  const dateMs = Date.parse(trimmed)
+  if (Number.isFinite(dateMs)) {
+    return Math.max(0, dateMs - Date.now())
   }
   return null
 }
@@ -64,6 +95,10 @@ export interface RequestOptions {
   /** 提交类请求的幂等键（UUID）；网络重试复用，用户再次点击换新键 */
   idempotencyKey?: string
   signal?: AbortSignal
+  /** 请求超时（毫秒），默认 15000ms；传 0 关闭超时 */
+  timeoutMs?: number
+  /** 为 true 时 401 不触发全局登出重定向（用于 /auth/login 与初始化 /me） */
+  skipAuthHandler?: boolean
 }
 
 function buildQuery(query?: PageQuery): string {
@@ -78,8 +113,7 @@ function buildQuery(query?: PageQuery): string {
 }
 
 function newRequestId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
-  return `req-${Math.random().toString(16).slice(2)}-${Date.now()}`
+  return uuid()
 }
 
 export type MockHandler = (req: {
@@ -106,7 +140,11 @@ async function ensureMock(): Promise<MockHandler> {
   return mockHandler
 }
 
-const TERMINAL_STATUS = [401, 403, 404, 409, 422, 429, 503]
+function notifyUnauthorized(path: string, skipAuthHandler?: boolean): void {
+  if (skipAuthHandler) return
+  if (path === '/auth/login' || path === '/auth/logout') return
+  unauthorizedHandler?.()
+}
 
 export async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -117,9 +155,15 @@ export async function request<T>(
   const requestId = newRequestId()
 
   if (USE_MOCK) {
+    if (options.signal?.aborted) {
+      throw new DOMException('The operation was aborted.', 'AbortError')
+    }
     const handler = await ensureMock()
-    const resolvedPath = path.split('?')[0]
-    const query = new URLSearchParams(buildQuery(options.query).replace(/^\?/, ''))
+    const [resolvedPath, inlineQuery = ''] = path.split('?')
+    const query = new URLSearchParams(inlineQuery)
+    for (const [k, v] of new URLSearchParams(buildQuery(options.query).replace(/^\?/, '')).entries()) {
+      query.set(k, v)
+    }
     try {
       const reply = await handler({
         method,
@@ -129,8 +173,12 @@ export async function request<T>(
         headers: { 'Idempotency-Key': options.idempotencyKey ?? '', 'X-Request-Id': requestId },
         requestId
       })
+      if (options.signal?.aborted) {
+        throw new DOMException('The operation was aborted.', 'AbortError')
+      }
       if (reply.status >= 200 && reply.status < 300) return reply.body as T
       const err = reply.body as ApiErrorBody
+      if (reply.status === 401) notifyUnauthorized(resolvedPath, options.skipAuthHandler)
       throw new ApiError(
         reply.status,
         err?.code ?? 'MOCK_ERROR',
@@ -139,7 +187,7 @@ export async function request<T>(
         reply.retryAfterMs ?? null
       )
     } catch (e) {
-      if (e instanceof ApiError) throw e
+      if (e instanceof ApiError || (e as Error)?.name === 'AbortError') throw e
       throw new ApiError(503, 'MOCK_FAILURE', (e as Error).message, requestId)
     }
   }
@@ -156,6 +204,27 @@ export async function request<T>(
     if (csrf) headers['X-CSRF-Token'] = csrf
   }
 
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const controller = new AbortController()
+  let timedOut = false
+  let timeoutId: ReturnType<typeof setTimeout> | null = null
+  const externalSignal = options.signal
+  const onExternalAbort = () => controller.abort()
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort()
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+    }
+  }
+  if (timeoutMs > 0) {
+    timeoutId = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeoutMs)
+  }
+
   let response: Response
   try {
     response = await fetch(url, {
@@ -163,34 +232,51 @@ export async function request<T>(
       headers,
       credentials: 'same-origin',
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: options.signal
+      signal: controller.signal
     })
   } catch (e) {
+    if (timedOut) {
+      throw new ApiError(0, 'REQUEST_TIMEOUT', '请求超时，请检查连接后重试', requestId)
+    }
     if ((e as Error).name === 'AbortError') throw e
     throw new ApiError(0, 'NETWORK_ERROR', '网络不可用，请检查连接后重试', requestId)
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId)
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort)
   }
 
   if (response.status === 204) return undefined as T
 
   const text = await response.text()
   let payload: unknown = null
-  if (text) {
+  let parseFailed = false
+  if (text.trim()) {
     try {
       payload = JSON.parse(text)
     } catch {
+      parseFailed = true
       payload = null
     }
   }
 
   if (!response.ok) {
+    if (response.status === 401) notifyUnauthorized(path.split('?')[0], options.skipAuthHandler)
     const body = (payload ?? {}) as Partial<ApiErrorBody>
-    const retryAfter = response.headers.get('Retry-After')
     throw new ApiError(
       response.status,
       body.code ?? `HTTP_${response.status}`,
       body.message ?? `请求失败（HTTP ${response.status}）`,
       body.requestId ?? requestId,
-      retryAfter ? Number(retryAfter) * 1000 : null
+      parseRetryAfter(response.headers.get('Retry-After'))
+    )
+  }
+
+  if (parseFailed) {
+    throw new ApiError(
+      response.status,
+      'INVALID_RESPONSE',
+      '服务端返回了无法解析的响应格式',
+      requestId
     )
   }
   return payload as T
@@ -229,5 +315,3 @@ export function describeError(e: unknown): string {
   }
   return (e as Error)?.message ?? '未知错误'
 }
-
-export { TERMINAL_STATUS }

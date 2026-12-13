@@ -138,7 +138,7 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/tasks',
     name: 'admin-tasks',
     component: () => import('@/views/admin/AdminTasksView.vue'),
-    meta: { roles: ['ADMIN', 'TEACHER'], title: '评测运维' }
+    meta: { roles: ['ADMIN'], title: '评测运维' }
   },
   {
     path: '/403',
@@ -185,7 +185,7 @@ router.beforeEach(async (to) => {
   }
 
   const required = to.meta.roles
-  if (required && auth.role && !required.includes(auth.role)) {
+  if (required && (!auth.role || !required.includes(auth.role))) {
     return { name: 'forbidden', query: { from: to.fullPath } }
   }
 

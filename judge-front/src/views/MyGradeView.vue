@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { examApi } from '@/api/client'
 import { describeError } from '@/api/http'
@@ -14,18 +14,26 @@ const grade = ref<MyGrade | null>(null)
 const loading = ref(true)
 const error = ref('')
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = ''
   try {
-    grade.value = await examApi.myGrade(examId.value)
+    const result = await examApi.myGrade(examId.value)
+    if (seq !== loadSeq) return
+    grade.value = result
   } catch (e) {
+    if (seq !== loadSeq) return
+    grade.value = null
     error.value = describeError(e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
+watch(examId, () => void load())
 onMounted(load)
 
 const answered = computed(() => grade.value?.items.filter((i) => i.submissionId).length ?? 0)
@@ -49,7 +57,12 @@ const answered = computed(() => grade.value?.items.filter((i) => i.submissionId)
       <div class="card__body">
         <div class="alert alert--danger">
           <span class="alert__icon">!</span>
-          <span>{{ error }}</span>
+          <div class="stack stack--sm">
+            <span>{{ error }}</span>
+            <div>
+              <button class="btn btn--sm" type="button" @click="load">重试</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

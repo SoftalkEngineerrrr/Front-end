@@ -64,6 +64,7 @@ export function judgeSource(
         ordinal: c.ordinal,
         verdict: failedHere ? verdict : 'AC',
         cpuMs: failedHere && verdict === 'TLE' ? limits.timeLimitMs : 9 + c.ordinal * 6,
+        wallMs: failedHere && verdict === 'TLE' ? limits.wallLimitMs : 15 + c.ordinal * 8,
         memoryKb: failedHere && verdict === 'MLE' ? limits.memoryLimitKb : 2100 + c.ordinal * 480,
         isSample: c.isSample,
         expectedOutput: !hideDetails && c.isSample ? c.expected : null,
@@ -233,7 +234,8 @@ export function submissionDetail(s: MockSubmission, viewer: MockUser): Submissio
   const isStaff = viewer.role === 'TEACHER' || viewer.role === 'ADMIN'
   if (!isOwner && !isStaff) throw new MockError(404, 'RESOURCE_NOT_FOUND', '提交不存在或不可见')
 
-  const hideDetails = s.contextType === 'EXAM' && isOwner
+  const hideDetails = s.contextType === 'EXAM' && viewer.role === 'STUDENT'
+  const isStudentViewer = viewer.role === 'STUDENT'
   const finished = live.status === 'FINISHED' || live.status === 'FAILED'
   const outcome = finished
     ? live.status === 'FAILED'
@@ -249,13 +251,13 @@ export function submissionDetail(s: MockSubmission, viewer: MockUser): Submissio
 
   const attempts: AttemptView[] = [
     {
-      attemptNo: 1,
+      attemptNo: Math.max(1, s.attempts.length || 1),
       status: finished ? (live.status === 'FAILED' ? 'INFRA_FAILED' : 'SUCCEEDED') : live.phase ? 'LEASED' : 'CREATED',
       phase: live.phase,
-      workerId: live.phase || finished ? 'worker-1' : null,
-      leaseUntil: finished ? null : iso(now() + 25000),
+      workerId: isStudentViewer ? null : live.phase || finished ? 'worker-1' : null,
+      leaseUntil: isStudentViewer ? null : finished ? null : iso(now() + 25000),
       verdict,
-      infraErrorCode: live.status === 'FAILED' ? 'SANDBOX_START_FAILED' : null,
+      infraErrorCode: isStudentViewer ? null : live.status === 'FAILED' ? 'SANDBOX_START_FAILED' : null,
       startedAt: iso(s.acceptedAtMs + 1200),
       finishedAt: finished ? iso(s.finishedAtMs ?? s.acceptedAtMs + 5000) : null
     }
@@ -282,11 +284,11 @@ export function submissionDetail(s: MockSubmission, viewer: MockUser): Submissio
     versionContentHash: version.contentHash ?? hash('draft'),
     environmentDigest: s.environmentDigest,
     limits: { ...version.limits },
-    totalCaseCount: version.cases.length,
-    cases: outcome?.cases ?? [],
+    totalCaseCount: hideDetails ? 0 : version.cases.length,
+    cases: hideDetails ? [] : (outcome?.cases ?? []),
     attempts,
     compileLog: outcome?.compileLog ?? null,
-    verdictReason: outcome?.reason ?? null,
+    verdictReason: hideDetails ? null : (outcome?.reason ?? null),
     simulated: true,
     pollAfterMs: finished ? 5000 : elapsed < 6000 ? 2000 : 5000,
     policyNote:

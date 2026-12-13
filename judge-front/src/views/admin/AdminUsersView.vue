@@ -6,9 +6,12 @@ import ListState from '@/components/ListState.vue'
 import PagerBar from '@/components/PagerBar.vue'
 import StateTag from '@/components/StateTag.vue'
 import { usePagedList } from '@/composables/usePagedList'
-import type { Role, UserSummary } from '@/api/types'
+import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_BYTES, type Role, type UserSummary } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
+import { utf8ByteLength } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
+const auth = useAuthStore()
 const showForm = ref(false)
 const creating = ref(false)
 const pendingId = ref<string | null>(null)
@@ -17,7 +20,7 @@ const form = ref({
   username: '',
   displayName: '',
   role: 'STUDENT' as Role,
-  initialPassword: 'demo1234'
+  initialPassword: ''
 })
 
 const roleLabel: Record<Role, string> = { STUDENT: '学生', TEACHER: '教师', ADMIN: '管理员' }
@@ -30,21 +33,28 @@ const { page, size, total, rows: users, loading, error, load, setPage } = usePag
 onMounted(() => void load())
 
 async function createUser() {
-  if (form.value.username.trim().length < 3) {
-    toast.warn('登录名至少 3 个字符')
+  const trimmedUser = form.value.username.trim()
+  if (trimmedUser.length < 3 || trimmedUser.length > 64) {
+    toast.warn('登录名需为 3–64 个字符')
+    return
+  }
+  const pwd = form.value.initialPassword
+  if (pwd.length < MIN_PASSWORD_LENGTH || utf8ByteLength(pwd) > MAX_PASSWORD_BYTES) {
+    toast.warn(`初始密码需为 ${MIN_PASSWORD_LENGTH}–${MAX_PASSWORD_BYTES} 字节`)
     return
   }
   creating.value = true
   try {
     const created = await adminApi.createUser({
-      username: form.value.username.trim(),
-      displayName: form.value.displayName.trim() || form.value.username.trim(),
+      username: trimmedUser,
+      displayName: form.value.displayName.trim() || trimmedUser,
       role: form.value.role,
-      initialPassword: form.value.initialPassword
+      initialPassword: pwd
     })
     toast.success('账户已创建', `${created.displayName}（${roleLabel[created.role]}）`)
     form.value.username = ''
     form.value.displayName = ''
+    form.value.initialPassword = ''
     showForm.value = false
     await load()
   } catch (e) {
@@ -55,6 +65,10 @@ async function createUser() {
 }
 
 async function toggleStatus(user: UserSummary) {
+  if (user.id === auth.user?.id && user.status === 'ACTIVE') {
+    toast.warn('不能停用当前登录的管理员账户')
+    return
+  }
   const next = user.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE'
   if (next === 'DISABLED' && !window.confirm(`停用 ${user.displayName}？停用会立即撤销其全部会话。`)) return
   pendingId.value = user.id
@@ -113,8 +127,14 @@ async function toggleStatus(user: UserSummary) {
           </label>
           <label class="field">
             <span class="field__label">初始密码</span>
-            <input v-model="form.initialPassword" class="input" type="text" />
-            <span class="field__hint">由管理员线下告知，首次登录后应重置</span>
+            <input
+              v-model="form.initialPassword"
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              placeholder="至少 8 位高强度密码"
+            />
+            <span class="field__hint">至少 8 字符（不超过 72 字节），请设置非默认强密码并线下通知</span>
           </label>
         </div>
         <div class="btn-row mt-16">
@@ -167,7 +187,8 @@ async function toggleStatus(user: UserSummary) {
                   class="btn btn--sm"
                   :class="{ 'btn--danger': user.status === 'ACTIVE' }"
                   type="button"
-                  :disabled="pendingId === user.id"
+                  :disabled="pendingId === user.id || (user.id === auth.user?.id && user.status === 'ACTIVE')"
+                  :title="user.id === auth.user?.id ? '当前登录账户不允许停用自身' : ''"
                   @click="toggleStatus(user)"
                 >
                   {{ user.status === 'ACTIVE' ? '停用' : '启用' }}

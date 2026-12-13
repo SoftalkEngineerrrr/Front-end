@@ -7,7 +7,7 @@
  * - 已 CLOSED 的考试拒绝恢复（本期发布后不再改分）；
  * - 恢复会创建新的执行尝试并写入审计，不修改历史尝试。
  */
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { adminApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
@@ -16,6 +16,7 @@ import PagerBar from '@/components/PagerBar.vue'
 import StateTag from '@/components/StateTag.vue'
 import VerdictBadge from '@/components/VerdictBadge.vue'
 import { usePagedList } from '@/composables/usePagedList'
+import { usePolling } from '@/composables/usePolling'
 import { PHASE_LABEL, type AuditEntry, type JudgeTaskRow } from '@/api/types'
 import { formatDateTime, formatRelative } from '@/utils/format'
 import { uuid } from '@/utils/id'
@@ -31,14 +32,14 @@ const recovering = ref<JudgeTaskRow | null>(null)
 const reason = ref('')
 const submitting = ref(false)
 let recoverKey: string | null = null
-let timer: number | null = null
 
 const statusOptions = [
-  { value: '', label: '全部未终态' },
+  { value: '', label: '全部任务' },
   { value: 'QUEUED', label: '排队中' },
   { value: 'RUNNING', label: '评测中' },
   { value: 'RETRY_WAIT', label: '等待重试' },
-  { value: 'FAILED', label: '系统故障' }
+  { value: 'FAILED', label: '系统故障' },
+  { value: 'FINISHED', label: '已出结果' }
 ]
 
 const { page, size, total, rows, loading, error, load: loadTasks, setPage, resetAndLoad } =
@@ -56,20 +57,29 @@ async function load(silent = false) {
         audit.value = res.items
       })
       .catch(() => {
-        audit.value = []
+        if (!silent) audit.value = []
       })
   ])
 }
 
-onMounted(() => {
-  void load()
-  timer = window.setInterval(() => {
-    if (autoRefresh.value && !recovering.value) void load(true)
-  }, AUTO_REFRESH_INTERVAL_MS)
+const poller = usePolling({
+  fetcher: async () => {
+    if (!recovering.value) await load(true)
+    return true
+  },
+  shouldContinue: () => autoRefresh.value,
+  minDelayMs: AUTO_REFRESH_INTERVAL_MS,
+  maxDelayMs: AUTO_REFRESH_INTERVAL_MS
 })
 
-onUnmounted(() => {
-  if (timer) window.clearInterval(timer)
+watch(autoRefresh, (enabled) => {
+  if (enabled) poller.start(false)
+  else poller.stop()
+})
+
+onMounted(() => {
+  void load()
+  if (autoRefresh.value) poller.start(false)
 })
 
 const stats = computed(() => ({
@@ -132,7 +142,7 @@ async function submitRecover() {
 
     <div class="grid-4">
       <div class="stat">
-        <span class="stat__label">当前列表</span>
+        <span class="stat__label">本页任务</span>
         <span class="stat__value">{{ stats.total }}</span>
       </div>
       <div class="stat">

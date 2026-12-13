@@ -137,7 +137,9 @@ export function toLocalInput(iso: string | null | undefined): string {
 
 export function fromLocalInput(value: string): string {
   if (!value) return ''
-  return new Date(value).toISOString()
+  const ms = Date.parse(value)
+  if (!Number.isFinite(ms)) return ''
+  return new Date(ms).toISOString()
 }
 
 export interface EnvironmentInfo {

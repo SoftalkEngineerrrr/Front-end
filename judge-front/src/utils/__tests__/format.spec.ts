@@ -10,6 +10,7 @@ import {
   formatRelative,
   formatScore,
   formatSpan,
+  fromLocalInput,
   truncate,
   utf8ByteLength
 } from '../format'
@@ -77,5 +78,11 @@ describe('format utils', () => {
     expect(formatRelative(past)).toContain('秒前')
     const future = new Date(Date.now() + 120_000).toISOString()
     expect(formatRelative(future)).toContain('分钟后')
+  })
+
+  it('safely returns empty string for invalid datetime-local input', () => {
+    expect(fromLocalInput('')).toBe('')
+    expect(fromLocalInput('invalid-date')).toBe('')
+    expect(fromLocalInput('2026-05-01T10:00')).toMatch(/Z$/)
   })
 })

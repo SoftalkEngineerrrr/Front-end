@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { examApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
@@ -61,20 +61,35 @@ const canEnter = computed(
 
 const problems = computed(() => exam.value?.problems ?? [])
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = ''
   try {
     const detail = await examApi.detail(examId.value)
+    if (seq !== loadSeq) return
     exam.value = detail
     auth.syncServerTime(detail.serverTime)
   } catch (e) {
+    if (seq !== loadSeq) return
+    exam.value = null
     error.value = describeError(e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
+watch(examId, () => void load())
+watch(
+  () => startCountdown.expired.value,
+  (started) => {
+    if (started && exam.value?.state === 'SCHEDULED') {
+      void load()
+    }
+  }
+)
 onMounted(load)
 
 async function enterExam() {

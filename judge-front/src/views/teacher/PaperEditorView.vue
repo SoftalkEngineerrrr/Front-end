@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
 import StateTag from '@/components/StateTag.vue'
-import type { PaperDetail, PaperItem, ReadyVersionOption } from '@/api/types'
+import {
+  MAX_ITEM_SCORE,
+  MAX_PAPER_ITEMS,
+  MAX_PAPER_TOTAL_SCORE,
+  type PaperDetail,
+  type PaperItem,
+  type ReadyVersionOption
+} from '@/api/types'
 import { formatScore } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
@@ -36,28 +43,44 @@ const problems = computed(() => {
     if (seen.has(item.problemId)) issues.push('同一道题的不同版本不能同时放入试卷')
     seen.add(item.problemId)
     if (!item.ready) issues.push(`《${item.title}》的版本不是 READY`)
-    if (Number(item.fullScore) <= 0) issues.push(`《${item.title}》分值必须大于 0`)
+    const score = Number(item.fullScore)
+    if (!Number.isFinite(score) || score <= 0) {
+      issues.push(`《${item.title}》分值必须大于 0`)
+    } else if (score > MAX_ITEM_SCORE) {
+      issues.push(`《${item.title}》单题分值不能超过 ${MAX_ITEM_SCORE}`)
+    }
   }
   if (items.value.length === 0) issues.push('试卷至少包含一道题目')
+  if (items.value.length > MAX_PAPER_ITEMS) issues.push(`试卷最多包含 ${MAX_PAPER_ITEMS} 道题目`)
+  if (totalScore.value > MAX_PAPER_TOTAL_SCORE) {
+    issues.push(`试卷总分 ${formatScore(totalScore.value)} 超出上限 ${MAX_PAPER_TOTAL_SCORE}`)
+  }
   return [...new Set(issues)]
 })
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = ''
   try {
     const [detail, options] = await Promise.all([teacherApi.paper(paperId.value), teacherApi.readyVersions()])
+    if (seq !== loadSeq) return
     paper.value = detail
     readyVersions.value = options
     items.value = detail.items.map((item) => ({ ...item }))
     dirty.value = false
   } catch (e) {
+    if (seq !== loadSeq) return
+    paper.value = null
     error.value = describeError(e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
+watch(paperId, () => void load())
 onMounted(load)
 
 function addItem() {
@@ -209,7 +232,9 @@ async function save() {
       <section class="stack">
         <div class="row row--between">
           <h2 class="section-heading mb-0">试卷项</h2>
-          <span class="small muted">总分 {{ formatScore(totalScore) }} / 上限 1000</span>
+          <span class="small muted">
+            总分 {{ formatScore(totalScore) }} / 上限 {{ MAX_PAPER_TOTAL_SCORE }}（单题上限 {{ MAX_ITEM_SCORE }}，最多 {{ MAX_PAPER_ITEMS }} 题）
+          </span>
         </div>
 
         <div v-if="items.length === 0" class="card">

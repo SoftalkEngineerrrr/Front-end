@@ -36,6 +36,24 @@ function fill(account: string) {
   error.value = ''
 }
 
+function resolveSafeRedirect(raw: unknown, role: Role): string {
+  const fallback = ROLE_HOME[role] ?? '/problems'
+  if (typeof raw !== 'string') return fallback
+  const target = raw.trim()
+  if (!target.startsWith('/') || target.startsWith('//') || target.startsWith('/\\') || target.startsWith('/login')) {
+    return fallback
+  }
+  const resolved = router.resolve(target)
+  if (!resolved.matched.length || resolved.name === 'not-found' || resolved.name === 'forbidden') {
+    return fallback
+  }
+  const required = resolved.meta.roles
+  if (required && !required.includes(role)) {
+    return fallback
+  }
+  return resolved.fullPath
+}
+
 async function onSubmit() {
   error.value = ''
   usernameError.value = ''
@@ -45,9 +63,8 @@ async function onSubmit() {
   }
   try {
     await auth.login(username.value.trim(), password.value)
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    const fallback = ROLE_HOME[(auth.role as Role) ?? 'STUDENT'] ?? '/problems'
-    await router.replace(redirect || fallback)
+    const currentRole = (auth.role as Role) ?? 'STUDENT'
+    await router.replace(resolveSafeRedirect(route.query.redirect, currentRole))
   } catch (e) {
     error.value = describeError(e)
   }
