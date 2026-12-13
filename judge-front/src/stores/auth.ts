@@ -9,11 +9,19 @@ import { defineStore } from 'pinia'
 import { authApi } from '@/api/client'
 import { ApiError, setCsrfToken } from '@/api/http'
 import type { MeResponse, UserSummary } from '@/api/types'
-import { clearAllDrafts } from '@/utils/draft'
+import { clearAllDrafts, clearUserSessionStorage } from '@/utils/draft'
+
+function monotonicNow(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now()
+}
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<UserSummary | null>(null)
-  /** 服务端时间基准：localNow + offset = serverNow（BR-01） */
+  /** 单调时钟锚点：serverAnchorMs + (performance.now() - perfAnchorMs) = serverNow（免疫系统时钟篡改，BR-01） */
+  const serverAnchorMs = ref<number | null>(null)
+  const perfAnchorMs = ref(0)
   const serverOffsetMs = ref(0)
   const initializing = ref(true)
   const pending = ref(false)
@@ -25,20 +33,39 @@ export const useAuthStore = defineStore('auth', () => {
   const isAdmin = computed(() => role.value === 'ADMIN')
   const displayName = computed(() => user.value?.displayName ?? '')
 
+  function syncServerTime(serverTime: string): void {
+    const serverMs = Date.parse(serverTime)
+    if (!Number.isFinite(serverMs)) return
+    serverAnchorMs.value = serverMs
+    perfAnchorMs.value = monotonicNow()
+    serverOffsetMs.value = serverMs - Date.now()
+  }
+
   function applyMe(me: MeResponse): void {
     user.value = me.user
-    const serverMs = Date.parse(me.serverTime)
-    if (Number.isFinite(serverMs)) serverOffsetMs.value = serverMs - Date.now()
+    if (me.csrfToken) setCsrfToken(me.csrfToken)
+    syncServerTime(me.serverTime)
   }
 
   function serverNow(): number {
+    if (serverAnchorMs.value !== null) {
+      return serverAnchorMs.value + (monotonicNow() - perfAnchorMs.value)
+    }
     return Date.now() + serverOffsetMs.value
   }
 
-  /** 用任意接口返回的 serverTime 校准本地偏移（BR-01：以服务端时间为裁决依据）。 */
-  function syncServerTime(serverTime: string): void {
-    const serverMs = Date.parse(serverTime)
-    if (Number.isFinite(serverMs)) serverOffsetMs.value = serverMs - Date.now()
+  /** 原子清理本地会话状态、CSRF 与当前用户本地草稿/标程/提交缓存（用于主动登出与全局 401）。 */
+  function clearLocalSession(): void {
+    const current = user.value
+    if (current) {
+      clearAllDrafts(current.id)
+      clearUserSessionStorage(current.id)
+    }
+    setCsrfToken(null)
+    user.value = null
+    serverAnchorMs.value = null
+    perfAnchorMs.value = 0
+    serverOffsetMs.value = 0
   }
 
   async function restore(): Promise<void> {
@@ -50,6 +77,7 @@ export const useAuthStore = defineStore('auth', () => {
         // 后端整体不可用时不要反复弹错，交由页面空态提示
       }
       user.value = null
+      setCsrfToken(null)
     } finally {
       initializing.value = false
     }
@@ -65,16 +93,12 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout(): Promise<void> {
-    const current = user.value
     try {
       await authApi.logout()
     } catch {
       /* 会话可能已过期，仍按本地退出处理 */
     }
-    if (current) clearAllDrafts(current.id)
-    setCsrfToken(null)
-    user.value = null
-    serverOffsetMs.value = 0
+    clearLocalSession()
   }
 
   return {
@@ -90,6 +114,7 @@ export const useAuthStore = defineStore('auth', () => {
     serverOffsetMs,
     serverNow,
     syncServerTime,
+    clearLocalSession,
     restore,
     login,
     logout

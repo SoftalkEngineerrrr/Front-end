@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { describeError } from '@/api/http'
-import { DIFFICULTY_LABEL, type Difficulty, type ProblemSummary } from '@/api/types'
-import EmptyState from '@/components/EmptyState.vue'
+import type { Difficulty, ProblemSummary } from '@/api/types'
+import ListState from '@/components/ListState.vue'
+import PagerBar from '@/components/PagerBar.vue'
+import StateTag from '@/components/StateTag.vue'
+import { usePagedList } from '@/composables/usePagedList'
 import { formatRelative } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
 const router = useRouter()
 
-const rows = ref<ProblemSummary[]>([])
-const loading = ref(true)
-const error = ref('')
 const creating = ref(false)
 const showForm = ref(false)
 const actionPending = ref<string | null>(null)
@@ -24,21 +24,12 @@ const form = ref({
   statementMarkdown: '## 题目描述\n\n请描述题意。\n\n## 输入格式\n\n## 输出格式\n\n## 样例\n\n```\n\n```'
 })
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    const result = await teacherApi.problems({ page: 1, size: 50 })
-    rows.value = result.items
-  } catch (e) {
-    error.value = describeError(e)
-    rows.value = []
-  } finally {
-    loading.value = false
-  }
-}
+const { page, size, total, rows, loading, error, load, setPage } = usePagedList<ProblemSummary>(
+  (p, s) => teacherApi.problems({ page: p, size: s }),
+  { size: 20 }
+)
 
-onMounted(load)
+onMounted(() => void load())
 
 async function createProblem() {
   if (!form.value.title.trim()) {
@@ -76,14 +67,6 @@ async function newVersion(row: ProblemSummary) {
     actionPending.value = null
   }
 }
-
-function openVersion(row: ProblemSummary) {
-  if (!row.latestVersionId) {
-    toast.warn('该题还没有可编辑的版本')
-    return
-  }
-  router.push({ name: 'teacher-version', params: { versionId: row.latestVersionId } })
-}
 </script>
 
 <template>
@@ -96,7 +79,7 @@ function openVersion(row: ProblemSummary) {
         </p>
       </div>
       <div class="btn-row">
-        <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
+        <button class="btn btn--sm" type="button" :disabled="loading" @click="load()">刷新</button>
         <button class="btn btn--primary" type="button" @click="showForm = !showForm">
           {{ showForm ? '收起' : '新建题目' }}
         </button>
@@ -146,67 +129,62 @@ function openVersion(row: ProblemSummary) {
       </div>
     </div>
 
-    <div class="card">
-      <div v-if="loading" class="skeleton-wrap">
-        <span v-for="n in 4" :key="n" class="skeleton" style="height: 20px" />
-      </div>
-
-      <div v-else-if="error" class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load">重试</button>
-          </div>
-        </div>
-      </div>
-
-      <EmptyState
-        v-else-if="rows.length === 0"
-        title="还没有题目"
-        hint="点击右上角「新建题目」开始：先写题面，再上传测试点，最后用参考程序发起校验。"
-      />
-
-      <div v-else class="table-wrap">
-        <table class="table">
+    <ListState
+      :loading="loading"
+      :error="error"
+      :empty="rows.length === 0"
+      error-title="题库列表加载失败"
+      empty-title="还没有题目"
+      empty-hint="点击右上角「新建题目」开始：先写题面，再上传测试点，最后用参考程序发起校验。"
+      @retry="load()"
+    >
+      <div class="table-wrap">
+        <table class="table table--qoj">
           <thead>
             <tr>
-              <th>题目</th>
-              <th style="width: 90px">难度</th>
-              <th style="width: 100px">可见性</th>
-              <th style="width: 110px">当前公开版本</th>
-              <th style="width: 120px">更新</th>
-              <th style="width: 210px"></th>
+              <th class="col-w-76 text-center">#</th>
+              <th>题目名称</th>
+              <th class="col-w-84 text-center">难度</th>
+              <th class="col-w-84 text-center">可见性</th>
+              <th class="col-w-100 text-center">公开版本</th>
+              <th class="col-w-100">出题人</th>
+              <th class="col-w-110">更新时间</th>
+              <th class="col-w-180 text-center">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="row in rows" :key="row.id">
+              <td class="mono small muted nowrap text-center">#{{ row.id }}</td>
               <td>
-                <div class="row gap-8">
-                  <span class="mono small faint">#{{ row.id }}</span>
-                  <strong>{{ row.title }}</strong>
-                </div>
+                <RouterLink
+                  v-if="row.latestVersionId"
+                  class="table-link"
+                  :to="{ name: 'teacher-version', params: { versionId: row.latestVersionId } }"
+                >
+                  {{ row.title }}
+                </RouterLink>
+                <span v-else class="strong">{{ row.title }}</span>
               </td>
-              <td>
-                <span class="badge" :class="{
-                  'badge--ac': row.difficulty === 'EASY',
-                  'badge--ce': row.difficulty === 'MEDIUM',
-                  'badge--wa': row.difficulty === 'HARD'
-                }">{{ DIFFICULTY_LABEL[row.difficulty] }}</span>
+              <td class="text-center">
+                <StateTag kind="difficulty" :value="row.difficulty" />
               </td>
-              <td>
-                <span class="badge" :class="row.visibility === 'PUBLIC' ? 'badge--brand' : 'badge--neutral'">
-                  {{ row.visibility === 'PUBLIC' ? '公开' : '私有' }}
-                </span>
+              <td class="text-center">
+                <StateTag kind="visibility" :value="row.visibility" />
               </td>
-              <td class="mono small">
+              <td class="mono small text-center nowrap">
                 {{ row.currentVersionNo === null ? '未发布' : `v${row.currentVersionNo}` }}
               </td>
+              <td class="small muted nowrap">{{ row.ownerName }}</td>
               <td class="small muted nowrap">{{ formatRelative(row.updatedAt) }}</td>
-              <td>
-                <div class="btn-row">
-                  <button class="btn btn--sm" type="button" @click="openVersion(row)">编辑版本</button>
+              <td class="text-center">
+                <div class="btn-row row--center">
+                  <RouterLink
+                    v-if="row.latestVersionId"
+                    class="btn btn--sm"
+                    :to="{ name: 'teacher-version', params: { versionId: row.latestVersionId } }"
+                  >
+                    编辑版本
+                  </RouterLink>
                   <button
                     class="btn btn--sm"
                     type="button"
@@ -221,15 +199,13 @@ function openVersion(row: ProblemSummary) {
           </tbody>
         </table>
       </div>
-    </div>
+      <PagerBar :page="page" :size="size" :total="total" :disabled="loading" @change="setPage" />
+    </ListState>
   </div>
 </template>
 
 <style scoped>
-.skeleton-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 22px 18px;
+.row--center {
+  justify-content: center;
 }
 </style>

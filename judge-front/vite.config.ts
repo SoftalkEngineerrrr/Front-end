@@ -34,7 +34,29 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       sourcemap: false,
-      chunkSizeWarningLimit: 2000
+      chunkSizeWarningLimit: 2000,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/monaco-editor/')) {
+              if (id.includes('/basic-languages/') || id.includes('/languages/') || id.includes('/language/')) {
+                return 'monaco-languages'
+              }
+              if (id.includes('/editor/contrib/')) return 'monaco-contrib'
+              if (id.includes('/features/')) return 'monaco-features'
+              if (id.includes('/editor/common/')) return 'monaco-editor-common'
+              if (id.includes('/editor/browser/')) return 'monaco-editor-browser'
+              if (id.includes('/platform/')) return 'monaco-platform'
+              if (id.includes('/base/')) return 'monaco-base'
+              return 'monaco-core'
+            }
+            if (id.includes('node_modules/vue') || id.includes('node_modules/pinia') || id.includes('node_modules/vue-router')) {
+              return 'vue-vendor'
+            }
+            return undefined
+          }
+        }
+      }
     }
   }
 })

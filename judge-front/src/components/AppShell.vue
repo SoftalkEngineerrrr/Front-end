@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ROLE_HOME } from '@/router'
@@ -12,26 +12,55 @@ interface NavItem {
   label: string
   to: string
   roles: Role[]
+  group: 'main' | 'manage'
 }
 
 const navItems: NavItem[] = [
-  { label: '题库', to: '/problems', roles: ['STUDENT', 'TEACHER', 'ADMIN'] },
-  { label: '考试', to: '/exams', roles: ['STUDENT', 'TEACHER', 'ADMIN'] },
-  { label: '提交记录', to: '/submissions', roles: ['STUDENT', 'TEACHER', 'ADMIN'] },
-  { label: '题库管理', to: '/teacher/problems', roles: ['TEACHER', 'ADMIN'] },
-  { label: '试卷', to: '/teacher/papers', roles: ['TEACHER', 'ADMIN'] },
-  { label: '考试管理', to: '/teacher/exams', roles: ['TEACHER', 'ADMIN'] },
-  { label: '评测运维', to: '/admin/tasks', roles: ['ADMIN', 'TEACHER'] },
-  { label: '账户', to: '/admin/users', roles: ['ADMIN'] }
+  { label: '题库', to: '/problems', roles: ['STUDENT', 'TEACHER', 'ADMIN'], group: 'main' },
+  { label: '考试', to: '/exams', roles: ['STUDENT', 'TEACHER', 'ADMIN'], group: 'main' },
+  { label: '提交记录', to: '/submissions', roles: ['STUDENT', 'TEACHER', 'ADMIN'], group: 'main' },
+  { label: '题库管理', to: '/teacher/problems', roles: ['TEACHER', 'ADMIN'], group: 'manage' },
+  { label: '试卷', to: '/teacher/papers', roles: ['TEACHER', 'ADMIN'], group: 'manage' },
+  { label: '考试管理', to: '/teacher/exams', roles: ['TEACHER', 'ADMIN'], group: 'manage' },
+  { label: '评测运维', to: '/admin/tasks', roles: ['ADMIN'], group: 'manage' },
+  { label: '账户', to: '/admin/users', roles: ['ADMIN'], group: 'manage' }
 ]
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const menuOpen = ref(false)
+const userMenuHost = ref<HTMLElement | null>(null)
 
-const visibleNav = computed(() =>
-  auth.role ? navItems.filter((item) => item.roles.includes(auth.role as Role)) : []
+function onDocumentClick(event: MouseEvent) {
+  if (!menuOpen.value) return
+  const target = event.target as Node | null
+  if (target && userMenuHost.value?.contains(target)) return
+  menuOpen.value = false
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && menuOpen.value) {
+    menuOpen.value = false
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onDocumentKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onDocumentKeydown)
+})
+
+const mainNav = computed(() =>
+  auth.role ? navItems.filter((item) => item.group === 'main' && item.roles.includes(auth.role as Role)) : []
+)
+
+const manageNav = computed(() =>
+  auth.role ? navItems.filter((item) => item.group === 'manage' && item.roles.includes(auth.role as Role)) : []
 )
 
 const roleLabel = computed(() => {
@@ -55,64 +84,81 @@ async function onLogout() {
   await router.push({ name: 'login' })
 }
 
-function goHome() {
-  if (!auth.role) return
-  router.push(ROLE_HOME[auth.role as Role] ?? '/problems')
-}
+const homePath = computed(() => (auth.role ? ROLE_HOME[auth.role as Role] ?? '/problems' : '/problems'))
 </script>
 
 <template>
   <div class="shell">
     <header class="shell__nav">
-      <button class="brand" type="button" @click="goHome">
-        <span class="brand__mark" aria-hidden="true">‹/›</span>
-        <span class="brand__text">
-          <strong>在线编程评测与考试平台</strong>
-          <small>JUDGE · EXAM</small>
-        </span>
-      </button>
-
-      <nav class="nav" aria-label="主导航">
-        <RouterLink
-          v-for="item in visibleNav"
-          :key="item.to"
-          :to="item.to"
-          class="nav__link"
-          :class="{ 'nav__link--active': isActive(item.to) }"
-        >
-          {{ item.label }}
+      <div class="shell__nav-inner" :class="{ 'shell__nav-inner--flush': flush }">
+        <RouterLink class="brand" :to="homePath">
+          <span class="brand__logo"><span class="brand__se">SE</span>OJ</span>
+          <span class="brand__name">编程评测</span>
         </RouterLink>
-      </nav>
 
-      <div class="shell__right">
-        <span v-if="USE_MOCK" class="mock-chip" title="当前为内置 Mock 数据，未连接后端">
-          MOCK 数据
-        </span>
+        <nav class="nav" aria-label="主导航">
+          <RouterLink
+            v-for="item in mainNav"
+            :key="item.to"
+            :to="item.to"
+            class="nav__link"
+            :class="{ 'nav__link--active': isActive(item.to) }"
+          >
+            {{ item.label }}
+          </RouterLink>
 
-        <div class="user">
-          <button class="user__btn" type="button" @click="menuOpen = !menuOpen">
-            <span class="user__avatar" aria-hidden="true">{{ auth.displayName.slice(0, 1) || '?' }}</span>
-            <span class="user__meta">
-              <strong>{{ auth.displayName }}</strong>
-              <small>{{ roleLabel }}</small>
-            </span>
-            <span class="user__caret" aria-hidden="true">▾</span>
-          </button>
+          <span v-if="manageNav.length > 0" class="nav__sep" aria-hidden="true" />
 
-          <div v-if="menuOpen" class="user__menu" @mouseleave="menuOpen = false">
-            <div class="user__menu-head">
-              <strong>{{ auth.displayName }}</strong>
-              <span class="muted small">{{ auth.user?.username }} · {{ roleLabel }}</span>
-            </div>
-            <RouterLink v-if="auth.role === 'STUDENT'" to="/submissions" class="user__menu-item" @click="menuOpen = false">
-              我的提交
-            </RouterLink>
-            <RouterLink v-else to="/teacher/problems" class="user__menu-item" @click="menuOpen = false">
-              教学管理
-            </RouterLink>
-            <button class="user__menu-item user__menu-item--danger" type="button" @click="onLogout">
-              退出登录
+          <RouterLink
+            v-for="item in manageNav"
+            :key="item.to"
+            :to="item.to"
+            class="nav__link"
+            :class="{ 'nav__link--active': isActive(item.to) }"
+          >
+            {{ item.label }}
+          </RouterLink>
+        </nav>
+
+        <div class="shell__right">
+          <span v-if="USE_MOCK" class="mock-tag" title="当前为内置 Mock 数据，未连接后端">
+            Mock
+          </span>
+
+          <div ref="userMenuHost" class="user">
+            <button
+              class="user__btn"
+              type="button"
+              :aria-expanded="menuOpen"
+              aria-haspopup="menu"
+              @click="menuOpen = !menuOpen"
+            >
+              <span class="user__avatar" aria-hidden="true">
+                {{ auth.displayName.slice(0, 1) || '?' }}
+              </span>
+              <span class="user__name">{{ auth.displayName }}</span>
+              <span class="user__role">{{ roleLabel }}</span>
+              <span class="user__caret" aria-hidden="true">▾</span>
             </button>
+
+            <div v-if="menuOpen" class="user__menu" role="menu">
+              <div class="user__menu-head">
+                <strong>{{ auth.displayName }}</strong>
+                <span class="muted small mono">{{ auth.user?.username }} · {{ roleLabel }}</span>
+              </div>
+              <RouterLink v-if="auth.role === 'STUDENT'" to="/submissions" class="user__menu-item" @click="menuOpen = false">
+                我的提交记录
+              </RouterLink>
+              <RouterLink v-else-if="auth.role === 'ADMIN'" to="/admin/tasks" class="user__menu-item" @click="menuOpen = false">
+                评测运维
+              </RouterLink>
+              <RouterLink v-else to="/teacher/problems" class="user__menu-item" @click="menuOpen = false">
+                教学管理
+              </RouterLink>
+              <button class="user__menu-item user__menu-item--danger" type="button" @click="onLogout">
+                退出登录
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -121,6 +167,16 @@ function goHome() {
     <main class="shell__main" :class="{ 'shell__main--flush': flush }">
       <slot />
     </main>
+
+    <footer v-if="!flush" class="shell__foot">
+      <div class="shell__foot-inner">
+        <span>SEOJ · 在线编程评测与考试平台</span>
+        <span class="foot-sep">|</span>
+        <span class="mono">C++17 · C11 · Python 3 · Java 17</span>
+        <span class="foot-sep">|</span>
+        <span>服务端时间裁决</span>
+      </div>
+    </footer>
   </div>
 </template>
 
@@ -129,20 +185,31 @@ function goHome() {
   display: flex;
   flex-direction: column;
   min-height: 100%;
+  background: var(--bg);
 }
 
 .shell__nav {
   position: sticky;
   top: 0;
   z-index: 40;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.shell__nav-inner {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  height: var(--nav-h);
+  padding: 0 20px;
   display: flex;
   align-items: center;
   gap: 20px;
-  height: var(--nav-h);
-  padding: 0 20px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
+}
+
+.shell__nav-inner--flush {
+  max-width: none;
+  padding: 0 14px;
 }
 
 .shell__main {
@@ -158,55 +225,40 @@ function goHome() {
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  text-decoration: none;
   flex: none;
 }
 
-.brand__mark {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: linear-gradient(140deg, #2f5fe0, #183a9e);
-  color: #fff;
+.brand:hover {
+  text-decoration: none;
+}
+
+.brand__logo {
   font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.brand__se {
+  color: var(--brand);
+}
+
+.brand__name {
   font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.5px;
-  box-shadow: 0 2px 8px -2px rgba(47, 95, 224, 0.65);
-}
-
-.brand__text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-  text-align: left;
-}
-
-.brand__text strong {
-  font-size: 13.5px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.brand__text small {
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  color: var(--ink-faint);
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--ink-muted);
 }
 
 .nav {
   display: flex;
-  align-items: center;
-  gap: 2px;
+  align-items: stretch;
+  height: 100%;
+  gap: 4px;
   overflow-x: auto;
   flex: 1 1 auto;
   scrollbar-width: none;
@@ -216,27 +268,46 @@ function goHome() {
   display: none;
 }
 
+.nav__sep {
+  align-self: center;
+  width: 1px;
+  height: 14px;
+  background: var(--border);
+  margin: 0 6px;
+  flex: none;
+}
+
 .nav__link {
-  padding: 6px 11px;
-  border-radius: var(--radius-sm);
-  color: var(--ink-muted);
-  font-size: 13px;
-  font-weight: 550;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 400;
   white-space: nowrap;
   text-decoration: none;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: color 0.1s ease;
 }
 
 .nav__link:hover {
-  background: var(--bg-subtle);
-  color: var(--ink);
+  color: var(--brand);
   text-decoration: none;
 }
 
 .nav__link--active {
-  background: var(--brand-soft);
-  color: var(--brand-strong);
-  font-weight: 650;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.nav__link--active::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  background: var(--brand);
 }
 
 .shell__right {
@@ -246,16 +317,13 @@ function goHome() {
   flex: none;
 }
 
-.mock-chip {
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: #fff7e6;
-  border: 1px dashed #e3c07b;
-  color: #8a6414;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
+.mock-tag {
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 .user {
@@ -263,54 +331,46 @@ function goHome() {
 }
 
 .user__btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px 4px 4px;
+  gap: 7px;
+  padding: 3px 8px 3px 4px;
   background: none;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .user__btn:hover {
-  border-color: var(--border);
-  background: var(--surface-sunken);
+  background: var(--bg-subtle);
 }
 
 .user__avatar {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: var(--bg-subtle);
-  border: 1px solid var(--border);
+  color: var(--ink);
   font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-soft);
+  font-weight: 600;
   flex: none;
 }
 
-.user__meta {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-  text-align: left;
+.user__name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
 }
 
-.user__meta strong {
-  font-size: 12.5px;
-  font-weight: 650;
-}
-
-.user__meta small {
-  font-size: 10.5px;
-  color: var(--ink-muted);
+.user__role {
+  font-size: 11.5px;
+  color: var(--ink-faint);
 }
 
 .user__caret {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--ink-faint);
 }
 
@@ -318,12 +378,12 @@ function goHome() {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  width: 200px;
+  width: 192px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
-  padding: 6px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -334,20 +394,20 @@ function goHome() {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 10px 10px;
+  padding: 7px 9px 9px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .user__menu-item {
   display: block;
   width: 100%;
   text-align: left;
-  padding: 7px 10px;
+  padding: 6px 9px;
   border: none;
   background: none;
   border-radius: var(--radius-sm);
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ink-soft);
   cursor: pointer;
   text-decoration: none;
@@ -355,6 +415,7 @@ function goHome() {
 
 .user__menu-item:hover {
   background: var(--bg-subtle);
+  color: var(--ink);
   text-decoration: none;
 }
 
@@ -362,16 +423,41 @@ function goHome() {
   color: var(--wa);
 }
 
+.user__menu-item--danger:hover {
+  background: var(--wa-soft);
+  color: var(--wa);
+}
+
+.shell__foot {
+  border-top: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.shell__foot-inner {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.foot-sep {
+  color: var(--border);
+}
+
 @media (max-width: 900px) {
-  .brand__text {
+  .brand__name,
+  .user__name,
+  .user__role {
     display: none;
   }
-  .shell__nav {
-    gap: 12px;
+  .shell__nav-inner {
+    gap: 10px;
     padding: 0 12px;
-  }
-  .user__meta {
-    display: none;
   }
 }
 </style>

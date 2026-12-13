@@ -38,6 +38,12 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/problems/:id',
+    name: 'problem-detail',
+    component: () => import('@/views/ProblemView.vue'),
+    meta: { title: '题目' }
+  },
+  {
+    path: '/problems/:id/workbench',
     name: 'problem-workbench',
     component: () => import('@/views/WorkbenchView.vue'),
     props: (route) => ({ mode: 'practice', problemId: route.params.id }),
@@ -132,7 +138,7 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/tasks',
     name: 'admin-tasks',
     component: () => import('@/views/admin/AdminTasksView.vue'),
-    meta: { roles: ['ADMIN', 'TEACHER'], title: '评测运维' }
+    meta: { roles: ['ADMIN'], title: '评测运维' }
   },
   {
     path: '/403',
@@ -179,7 +185,7 @@ router.beforeEach(async (to) => {
   }
 
   const required = to.meta.roles
-  if (required && auth.role && !required.includes(auth.role)) {
+  if (required && (!auth.role || !required.includes(auth.role))) {
     return { name: 'forbidden', query: { from: to.fullPath } }
   }
 
@@ -187,7 +193,7 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  const base = '在线编程评测与考试平台'
+  const base = 'SEOJ · 在线编程评测与考试平台'
   document.title = to.meta.title ? `${to.meta.title} · ${base}` : base
 })
 

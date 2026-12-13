@@ -42,7 +42,7 @@ const from = typeof route.query.from === 'string' ? route.query.from : ''
   letter-spacing: 0.08em;
   color: var(--wa);
   background: var(--wa-soft);
-  border: 1px solid #f6c9c6;
+  border: 1px solid var(--wa-border);
   border-radius: 999px;
   padding: 2px 10px;
 }

@@ -22,6 +22,8 @@ export interface MeResponse {
   user: UserSummary
   /** 服务端当前时间，用于倒计时校准（§6.3） */
   serverTime: string
+  /** 可选：后端登录/会话接口同步下发的 CSRF 令牌，与同源 Cookie 双保险（§5.3.2） */
+  csrfToken?: string
 }
 
 /* ------------------------------------------------------------------ */
@@ -36,6 +38,21 @@ export type CheckerType = 'EXACT' | 'TOKENS'
 
 /** 源码长度上限（UTF-8 字节），与后端 submission.source_code 的约束一致。 */
 export const SOURCE_CODE_LIMIT_BYTES = 65536
+/** 运行限制与业务校验上限常量（与 OpenAPI v1.3.0 / MySQL CHECK 对齐）。 */
+export const MIN_TIME_LIMIT_MS = 100
+export const MAX_TIME_LIMIT_MS = 3000
+export const MIN_WALL_LIMIT_MS = 100
+export const MAX_WALL_LIMIT_MS = 5000
+export const MIN_MEMORY_LIMIT_KB = 65536
+export const MAX_MEMORY_LIMIT_KB = 262144
+export const MIN_OUTPUT_LIMIT_BYTES = 1024
+export const MAX_OUTPUT_LIMIT_BYTES = 1048576
+export const MAX_PAPER_ITEMS = 20
+export const MAX_ITEM_SCORE = 1000
+export const MAX_PAPER_TOTAL_SCORE = 10000
+export const MAX_EXAM_DURATION_MINUTES = 480
+export const MIN_PASSWORD_LENGTH = 8
+export const MAX_PASSWORD_BYTES = 72
 
 /** 本期支持的语言；考试发布后 allowedLanguages 固定，练习默认全部可用。 */
 export type Language = 'CPP17' | 'C11' | 'PY3' | 'JAVA17'
@@ -174,6 +191,7 @@ export interface CaseResultView {
   ordinal: number
   verdict: Verdict
   cpuMs: number
+  wallMs?: number
   memoryKb: number
   isSample: boolean
   /** 仅公开样例在练习终态可显示；隐藏点恒为 null（BR-08） */
@@ -206,6 +224,7 @@ export interface SubmissionDetail {
   status: SubmissionStatus
   phase: JudgePhase | null
   verdict: Verdict | null
+  /** 服务端接收提交的时间（ISO-8601 UTC，不是 AC 通过时间） */
   acceptedAt: string
   updatedAt: string
   finishedAt: string | null
@@ -239,6 +258,7 @@ export interface SubmissionListItem {
   contextType: 'PRACTICE' | 'EXAM' | 'VALIDATION'
   status: SubmissionStatus
   verdict: Verdict | null
+  /** 服务端接收提交的时间（ISO-8601 UTC，不是 AC 通过时间） */
   acceptedAt: string
   language: Language
 }
@@ -253,6 +273,7 @@ export interface SubmitRequest {
 export interface SubmitResponse {
   submissionId: string
   status: SubmissionStatus
+  /** 服务端接收提交的时间（ISO-8601 UTC，不是 AC 通过时间） */
   acceptedAt: string
   pollAfterMs: number
   requestId: string
@@ -292,7 +313,7 @@ export interface ExamDetail extends ExamSummary {
   /** 服务端时间，倒计时以它为准（BR-01） */
   serverTime: string
   feedbackPolicy: 'VERDICT_ONLY'
-  allowedLanguages: string[]
+  allowedLanguages: Language[]
   environmentDigest: string
   maxScore: number
   /** 未开始时考生不可读取题面，problems 为空数组 */
@@ -366,7 +387,7 @@ export interface ExamDraft {
   state: ExamState
   startAt: string
   endAt: string
-  allowedLanguages: string[]
+  allowedLanguages: Language[]
   environmentDigest: string
   feedbackPolicy: 'VERDICT_ONLY'
   members: { userId: string; displayName: string; username: string; joinedAt: string | null }[]
@@ -405,9 +426,24 @@ export interface ExamGradeSummary {
 /* 运维                                                                */
 /* ------------------------------------------------------------------ */
 
+export interface ValidateVersionResponse {
+  submissionId: string
+  validationSubmissionId: string
+  status: VersionStatus
+}
+
+export interface RecoverSubmissionResponse {
+  submissionId: string
+  newAttemptId: string
+  attemptNo: number
+  status: SubmissionStatus
+  alreadyRecovered: boolean
+}
+
 export interface JudgeTaskRow {
   submissionId: string
   problemTitle: string
+  userId: string
   contextType: 'PRACTICE' | 'EXAM' | 'VALIDATION'
   status: SubmissionStatus
   phase: JudgePhase | null
@@ -415,7 +451,12 @@ export interface JudgeTaskRow {
   workerId: string | null
   leaseUntil: string | null
   verdict: Verdict | null
+  finalVerdict?: Verdict | null
+  retryCount: number
+  activeAttemptId?: string | null
+  attemptStatus?: AttemptStatus | null
   infraErrorCode: string | null
+  /** 服务端接收提交的时间（ISO-8601 UTC，不是 AC 通过时间） */
   acceptedAt: string
   updatedAt: string
 }

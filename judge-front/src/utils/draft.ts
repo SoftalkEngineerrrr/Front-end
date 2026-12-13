@@ -49,16 +49,45 @@ export function writeDraft(
 }
 
 export function clearDraft(userId: string, contextKey: string, versionId: string): void {
-  localStorage.removeItem(keyOf(userId, contextKey, versionId))
+  try {
+    localStorage.removeItem(keyOf(userId, contextKey, versionId))
+  } catch {
+    /* 存储被禁用时静默跳过，不阻断主流程 */
+  }
 }
 
-/** 退出登录时清理该用户的全部草稿（只清本应用前缀，不碰其他数据）。 */
+/** 退出登录或会话失效时清理该用户的全部草稿与参考程序缓存（只清本应用前缀）。 */
 export function clearAllDrafts(userId: string): void {
-  const prefixes = `${PREFIX}.${userId}.`
-  const keys: string[] = []
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    if (key && key.startsWith(prefixes)) keys.push(key)
+  try {
+    const prefix = `${PREFIX}.${userId}.`
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith(prefix)) keys.push(key)
+    }
+    keys.forEach((k) => localStorage.removeItem(k))
+    // 同步清理历史版本可能遗留的全局标程键，防止共享终端泄密
+    localStorage.removeItem('judge.referenceSource')
+  } catch {
+    /* 存储被禁用时静默跳过，不阻断退出登录 */
   }
-  keys.forEach((k) => localStorage.removeItem(k))
+}
+
+const SESSION_PREFIXES = ['judge.lastSubmission.', 'judge.refSource.']
+
+/** 清理该用户在 sessionStorage 中的提交恢复键与教师标程缓存。 */
+export function clearUserSessionStorage(userId: string): void {
+  try {
+    const keys: string[] = []
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i)
+      if (!key) continue
+      if (SESSION_PREFIXES.some((prefix) => key.startsWith(`${prefix}${userId}.`))) {
+        keys.push(key)
+      }
+    }
+    keys.forEach((k) => sessionStorage.removeItem(k))
+  } catch {
+    /* 存储被禁用时静默跳过 */
+  }
 }

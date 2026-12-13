@@ -7,18 +7,33 @@
  * - 状态机：DRAFT → VALIDATING → READY；VALIDATING 与 READY 不可编辑（BR-04）；
  * - 校验复用评测链路：发起校验得到一个 VALIDATION 提交，轮询其状态即可（§5.3.4 说明）。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
 import MarkdownView from '@/components/MarkdownView.vue'
-import StatusPill from '@/components/StatusPill.vue'
-import { VERSION_STATUS_LABEL, type ProblemVersionDraft, type RunLimits } from '@/api/types'
+import StateTag from '@/components/StateTag.vue'
+import VersionCasesPanel from '@/components/teacher/VersionCasesPanel.vue'
+import {
+  MAX_MEMORY_LIMIT_KB,
+  MAX_OUTPUT_LIMIT_BYTES,
+  MAX_TIME_LIMIT_MS,
+  MAX_WALL_LIMIT_MS,
+  MIN_MEMORY_LIMIT_KB,
+  MIN_OUTPUT_LIMIT_BYTES,
+  MIN_TIME_LIMIT_MS,
+  MIN_WALL_LIMIT_MS,
+  VERSION_STATUS_LABEL,
+  type ProblemVersionDraft,
+  type RunLimits
+} from '@/api/types'
+import { usePolling } from '@/composables/usePolling'
+import { useAuthStore } from '@/stores/auth'
 import { formatBytes, formatDateTime, formatMemory, formatMs } from '@/utils/format'
 import { toast } from '@/stores/toast'
 
 const route = useRoute()
-const router = useRouter()
+const auth = useAuthStore()
 const versionId = computed(() => String(route.params.versionId))
 
 const draft = ref<ProblemVersionDraft | null>(null)
@@ -39,13 +54,6 @@ const form = ref({
   } as RunLimits
 })
 
-const caseForm = ref({
-  ordinal: 1,
-  isSample: false,
-  input: '',
-  expected: ''
-})
-
 /* 内存与输出在界面上统一用 MB 输入，内部仍按 KiB / 字节存储（与数据库字段一致）。 */
 const memoryLimitMb = computed<number>({
   get: () => Math.round(form.value.limits.memoryLimitKb / 1024),
@@ -62,7 +70,10 @@ const outputLimitMb = computed<number>({
   set: (value) => {
     const mb = Number(value)
     if (!Number.isFinite(mb) || mb <= 0) return
-    form.value.limits.outputLimitBytes = Math.round(mb * 1024 * 1024)
+    form.value.limits.outputLimitBytes = Math.min(
+      MAX_OUTPUT_LIMIT_BYTES,
+      Math.max(MIN_OUTPUT_LIMIT_BYTES, Math.round(mb * 1024 * 1024))
+    )
     markDirty()
   }
 })
@@ -84,20 +95,67 @@ const readVersionNote = computed(() => {
   return `当前状态：${VERSION_STATUS_LABEL[value.status]}`
 })
 
-let pollTimer: number | null = null
+function refStorageKey(vId: string): string {
+  return `judge.refSource.${auth.user?.id ?? 'anon'}.${vId}`
+}
+
+function readRefSource(vId: string): string {
+  try {
+    return sessionStorage.getItem(refStorageKey(vId)) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeRefSource(vId: string, source: string): void {
+  try {
+    sessionStorage.setItem(refStorageKey(vId), source)
+  } catch {
+    /* sessionStorage 受限时静默跳过 */
+  }
+}
+
+let loadSeq = 0
+
+const validationPoller = usePolling<ProblemVersionDraft>({
+  fetcher: async () => {
+    const targetId = draft.value?.id ?? versionId.value
+    const value = await teacherApi.version(targetId)
+    if (targetId !== versionId.value) return value
+    draft.value = value
+    if (value.status !== 'VALIDATING') {
+      if (value.status === 'READY') {
+        toast.success('校验通过，版本已就绪', '现在可以作为公开入口或加入试卷')
+      } else {
+        toast.error('校验未通过', value.validationNote ?? '版本已回到 DRAFT，请修正后重新校验')
+      }
+      syncForm(value)
+    }
+    return value
+  },
+  shouldContinue: (value) => value.status === 'VALIDATING' && value.id === versionId.value,
+  minDelayMs: 2000,
+  maxDelayMs: 5000
+})
 
 async function load(silent = false) {
+  const seq = ++loadSeq
+  const currentId = versionId.value
   if (!silent) loading.value = true
   error.value = ''
   try {
-    const value = await teacherApi.version(versionId.value)
+    const value = await teacherApi.version(currentId)
+    if (seq !== loadSeq) return
     draft.value = value
     if (!dirty.value) syncForm(value)
-    if (value.status === 'VALIDATING') startValidationPolling()
+    if (value.status === 'VALIDATING') validationPoller.start(false)
+    else validationPoller.stop()
   } catch (e) {
+    if (seq !== loadSeq) return
+    if (!silent) draft.value = null
     error.value = describeError(e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -108,26 +166,66 @@ function syncForm(value: ProblemVersionDraft) {
     checkerType: value.checkerType,
     limits: { ...value.limits }
   }
-  const nextOrdinal = Math.min(10, (value.cases.reduce((max, c) => Math.max(max, c.ordinal), 0) || 0) + 1)
-  caseForm.value.ordinal = nextOrdinal
 }
 
-onMounted(async () => {
+watch(versionId, async (nextId) => {
+  validationPoller.stop()
+  dirty.value = false
+  referenceSource.value = readRefSource(nextId)
   await load()
-  const stored = localStorage.getItem('judge.referenceSource')
-  if (stored) referenceSource.value = stored
 })
 
-onBeforeUnmount(() => {
-  if (pollTimer) window.clearInterval(pollTimer)
+onMounted(async () => {
+  referenceSource.value = readRefSource(versionId.value)
+  await load()
 })
 
 function markDirty() {
   dirty.value = true
 }
 
+function validateLimits(limits: RunLimits): string | null {
+  if (
+    !Number.isInteger(limits.timeLimitMs) ||
+    limits.timeLimitMs < MIN_TIME_LIMIT_MS ||
+    limits.timeLimitMs > MAX_TIME_LIMIT_MS
+  ) {
+    return `CPU 上限必须在 ${MIN_TIME_LIMIT_MS}–${MAX_TIME_LIMIT_MS} ms 之间`
+  }
+  if (
+    !Number.isInteger(limits.wallLimitMs) ||
+    limits.wallLimitMs < MIN_WALL_LIMIT_MS ||
+    limits.wallLimitMs > MAX_WALL_LIMIT_MS
+  ) {
+    return `Wall 上限必须在 ${MIN_WALL_LIMIT_MS}–${MAX_WALL_LIMIT_MS} ms 之间`
+  }
+  if (limits.wallLimitMs < limits.timeLimitMs) {
+    return 'Wall 上限不得小于 CPU 上限'
+  }
+  if (
+    !Number.isInteger(limits.memoryLimitKb) ||
+    limits.memoryLimitKb < MIN_MEMORY_LIMIT_KB ||
+    limits.memoryLimitKb > MAX_MEMORY_LIMIT_KB
+  ) {
+    return `内存上限必须在 ${MIN_MEMORY_LIMIT_KB / 1024}–${MAX_MEMORY_LIMIT_KB / 1024} MB 之间`
+  }
+  if (
+    !Number.isInteger(limits.outputLimitBytes) ||
+    limits.outputLimitBytes < MIN_OUTPUT_LIMIT_BYTES ||
+    limits.outputLimitBytes > MAX_OUTPUT_LIMIT_BYTES
+  ) {
+    return `输出上限必须在 ${MIN_OUTPUT_LIMIT_BYTES / 1024} KB–1 MB 之间`
+  }
+  return null
+}
+
 async function save() {
-  if (!draft.value) return
+  if (!draft.value || saving.value) return
+  const limitErr = validateLimits(form.value.limits)
+  if (limitErr) {
+    toast.warn('评测限制不合法', limitErr)
+    return
+  }
   saving.value = true
   try {
     const value = await teacherApi.saveVersion(draft.value.id, {
@@ -155,82 +253,27 @@ async function save() {
   }
 }
 
-async function saveCase() {
-  if (!draft.value) return
-  if (!caseForm.value.input && !caseForm.value.expected) {
-    toast.warn('请至少填写输入或答案内容')
+async function validateVersion() {
+  if (!draft.value || validating.value) return
+  if (dirty.value) {
+    toast.warn('存在未保存的草稿修改', '请先点击「保存草稿」后再发起校验')
     return
   }
-  try {
-    await teacherApi.uploadCase(draft.value.id, {
-      ordinal: caseForm.value.ordinal,
-      isSample: caseForm.value.isSample,
-      kind: 'input',
-      content: caseForm.value.input
-    })
-    const value = await teacherApi.uploadCase(draft.value.id, {
-      ordinal: caseForm.value.ordinal,
-      isSample: caseForm.value.isSample,
-      kind: 'expected',
-      content: caseForm.value.expected
-    })
-    draft.value = value
-    caseForm.value.input = ''
-    caseForm.value.expected = ''
-    caseForm.value.ordinal = Math.min(10, caseForm.value.ordinal + 1)
-    toast.success(`测试点 #${value.cases.length} 已保存`)
-  } catch (e) {
-    toast.error('测试点保存失败', describeError(e))
-  }
-}
-
-function editCase(ordinal: number) {
-  caseForm.value.ordinal = ordinal
-  const target = draft.value?.cases.find((c) => c.ordinal === ordinal)
-  caseForm.value.isSample = target?.isSample ?? false
-  caseForm.value.input = ''
-  caseForm.value.expected = ''
-  toast.info('已选中测试点', `序号 #${ordinal}，重新填写内容即可覆盖`)
-}
-
-async function validateVersion() {
-  if (!draft.value) return
   if (!referenceSource.value.trim()) {
     toast.warn('请粘贴参考程序源码')
     return
   }
   validating.value = true
   try {
-    localStorage.setItem('judge.referenceSource', referenceSource.value)
+    writeRefSource(draft.value.id, referenceSource.value)
     await teacherApi.validate(draft.value.id, referenceSource.value)
     toast.success('校验任务已入队', '校验通过与内容摘要一致后版本自动变为 READY')
-    dirty.value = false
     await load(true)
   } catch (e) {
     toast.error('发起校验失败', describeError(e))
   } finally {
     validating.value = false
   }
-}
-
-function startValidationPolling() {
-  if (pollTimer) return
-  pollTimer = window.setInterval(async () => {
-    if (!draft.value) return
-    const value = await teacherApi.version(draft.value.id).catch(() => null)
-    if (!value) return
-    draft.value = value
-    if (value.status !== 'VALIDATING') {
-      if (pollTimer) window.clearInterval(pollTimer)
-      pollTimer = null
-      if (value.status === 'READY') {
-        toast.success('校验通过，版本已就绪', '现在可以作为公开入口或加入试卷')
-      } else {
-        toast.error('校验未通过', value.validationNote ?? '版本已回到 DRAFT，请修正后重新校验')
-      }
-      syncForm(value)
-    }
-  }, 2000)
 }
 
 async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
@@ -254,25 +297,23 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
 <template>
   <div class="page">
     <div class="crumb">
-      <button class="btn btn--ghost btn--sm" type="button" @click="router.push({ name: 'teacher-problems' })">
+      <RouterLink class="btn btn--ghost btn--sm" :to="{ name: 'teacher-problems' }">
         ← 返回题库管理
-      </button>
+      </RouterLink>
     </div>
 
     <div v-if="loading" class="stack">
-      <span class="skeleton" style="width: 36%; height: 24px" />
-      <span class="skeleton" style="height: 300px" />
+      <span class="skeleton sk-w-35 sk-h-24" />
+      <span class="skeleton sk-h-260" />
     </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>版本加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load()">重试</button>
-          </div>
+    <div v-else-if="error" class="alert alert--danger">
+      <span class="alert__icon">!</span>
+      <div class="stack stack--sm">
+        <strong>版本加载失败</strong>
+        <span>{{ error }}</span>
+        <div>
+          <button class="btn btn--sm" type="button" @click="load()">重试</button>
         </div>
       </div>
     </div>
@@ -283,7 +324,7 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
           <div class="row gap-8">
             <h1>{{ draft.problemTitle }}</h1>
             <span class="chip">v{{ draft.versionNo }}</span>
-            <StatusPill kind="version" :value="draft.status" />
+            <StateTag kind="version" :value="draft.status" />
           </div>
           <p class="page-head__sub">
             版本 ID <span class="mono">{{ draft.id }}</span> · revision
@@ -410,14 +451,14 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
                   />
                 </label>
                 <label class="field">
-                  <span class="field__label">输出上限（MB）</span>
+                  <span class="field__label">输出上限（MB，最大 1 MB）</span>
                   <input
                     v-model.number="outputLimitMb"
                     class="input"
                     type="number"
-                    min="0.5"
-                    max="16"
-                    step="0.5"
+                    min="0.06"
+                    max="1"
+                    step="0.06"
                     :disabled="!editable"
                   />
                 </label>
@@ -433,85 +474,12 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
         </div>
 
         <div class="stack">
-          <div class="card">
-            <div class="card__head">
-              <span class="card__title">测试点</span>
-              <span class="small muted">至少 1 个公开样例 + 1 个隐藏点</span>
-            </div>
-            <div class="card__body">
-              <div v-if="draft.cases.length === 0" class="alert alert--warn">
-                <span class="alert__icon">!</span>
-                <span>还没有测试点，无法发起校验。</span>
-              </div>
-              <table v-else class="table table--compact">
-                <thead>
-                  <tr>
-                    <th>序号</th>
-                    <th>类型</th>
-                    <th>输入</th>
-                    <th>答案</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="item in draft.cases" :key="item.id">
-                    <td class="mono">#{{ item.ordinal }}</td>
-                    <td>
-                      <span class="badge" :class="item.isSample ? 'badge--brand' : 'badge--neutral'">
-                        {{ item.isSample ? '公开样例' : '隐藏' }}
-                      </span>
-                    </td>
-                    <td class="mono small">{{ formatBytes(item.inputBytes) }}</td>
-                    <td class="mono small">{{ formatBytes(item.expectedBytes) }}</td>
-                    <td>
-                      <button
-                        class="btn btn--sm btn--ghost"
-                        type="button"
-                        :disabled="!editable"
-                        @click="editCase(item.ordinal)"
-                      >
-                        编辑
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-
-              <div class="case-form mt-12">
-                <div class="row gap-8">
-                  <label class="field" style="width: 110px">
-                    <span class="field__label">序号</span>
-                    <input
-                      v-model.number="caseForm.ordinal"
-                      class="input"
-                      type="number"
-                      min="1"
-                      max="10"
-                      :disabled="!editable"
-                    />
-                  </label>
-                  <label class="checkbox" style="margin-top: 20px">
-                    <input v-model="caseForm.isSample" type="checkbox" :disabled="!editable" />
-                    公开样例
-                  </label>
-                </div>
-                <label class="field mt-8">
-                  <span class="field__label">输入</span>
-                  <textarea v-model="caseForm.input" class="textarea textarea--code" rows="3" :readonly="!editable" />
-                </label>
-                <label class="field mt-8">
-                  <span class="field__label">期望输出</span>
-                  <textarea v-model="caseForm.expected" class="textarea textarea--code" rows="3" :readonly="!editable" />
-                </label>
-                <button class="btn btn--block mt-12" type="button" :disabled="!editable" @click="saveCase">
-                  保存测试点
-                </button>
-                <p class="field__hint mt-8">
-                  单文件保存：服务端校验大小与哈希后按内容摘要存为只读对象；文件路径由服务端生成。
-                </p>
-              </div>
-            </div>
-          </div>
+          <VersionCasesPanel
+            :version-id="draft.id"
+            :cases="draft.cases"
+            :editable="editable"
+            @updated="draft = $event"
+          />
 
           <div class="card">
             <div class="card__head">
@@ -540,8 +508,12 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
                 </RouterLink>
               </div>
 
-              <div v-if="draft.validationNote" class="alert alert--danger">
-                <span class="alert__icon">!</span>
+              <div
+                v-if="draft.validationNote"
+                class="alert"
+                :class="ready ? 'alert--info' : 'alert--danger'"
+              >
+                <span class="alert__icon">{{ ready ? 'i' : '!' }}</span>
                 <span>{{ draft.validationNote }}</span>
               </div>
 
@@ -583,10 +555,6 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
 </template>
 
 <style scoped>
-.crumb {
-  margin-bottom: 14px;
-}
-
 .editor-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
@@ -607,11 +575,6 @@ async function publish(visibility: 'PUBLIC' | 'PRIVATE') {
   background: var(--surface-sunken);
   max-height: 420px;
   overflow: auto;
-}
-
-.case-form {
-  border-top: 1px dashed var(--border-strong);
-  padding-top: 12px;
 }
 
 .divider {

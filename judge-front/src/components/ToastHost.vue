@@ -57,7 +57,7 @@ import { toasts, dismissToast } from '@/stores/toast'
   border-radius: 50%;
   font-size: 11px;
   font-weight: 800;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--ink-muted);
   flex: none;
   margin-top: 1px;

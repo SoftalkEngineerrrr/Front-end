@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { describeError } from '@/api/http'
-import StatusPill from '@/components/StatusPill.vue'
-import EmptyState from '@/components/EmptyState.vue'
+import ListState from '@/components/ListState.vue'
+import PagerBar from '@/components/PagerBar.vue'
+import StateTag from '@/components/StateTag.vue'
+import { usePagedList } from '@/composables/usePagedList'
 import { formatDateTime, fromLocalInput } from '@/utils/format'
 import { toast } from '@/stores/toast'
-import type { ExamSummary, PaperSummary } from '@/api/types'
+import { MAX_EXAM_DURATION_MINUTES, type ExamSummary, type PaperSummary } from '@/api/types'
 
 const router = useRouter()
 
-const exams = ref<ExamSummary[]>([])
 const papers = ref<PaperSummary[]>([])
-const loading = ref(true)
-const error = ref('')
 const showForm = ref(false)
 const creating = ref(false)
 
@@ -25,36 +24,49 @@ const form = ref({
   endAt: ''
 })
 
+const { page, size, total, rows: exams, loading, error, load: loadExams, setPage } = usePagedList<ExamSummary>(
+  (p, s) => teacherApi.exams({ page: p, size: s }),
+  { size: 20 }
+)
+
+const scheduleError = computed(() => {
+  if (!form.value.startAt || !form.value.endAt) return ''
+  const startIso = fromLocalInput(form.value.startAt)
+  const endIso = fromLocalInput(form.value.endAt)
+  if (!startIso || !endIso) return '请输入合法的开始与结束时间'
+  const start = Date.parse(startIso)
+  const end = Date.parse(endIso)
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return '请输入合法的开始与结束时间'
+  if (end <= start) return '结束时间必须晚于开始时间'
+  const minutes = Math.round((end - start) / 60000)
+  if (minutes > MAX_EXAM_DURATION_MINUTES) return '考试总时长不得超过 8 小时'
+  return ''
+})
+
 const durationHint = computed(() => {
+  if (scheduleError.value) return scheduleError.value
   if (!form.value.startAt || !form.value.endAt) return ''
   const start = Date.parse(fromLocalInput(form.value.startAt))
   const end = Date.parse(fromLocalInput(form.value.endAt))
   if (!Number.isFinite(start) || !Number.isFinite(end)) return ''
-  if (end <= start) return '结束时间必须晚于开始时间'
-  const minutes = Math.round((end - start) / 60000)
-  if (minutes > 480) return '考试总时长不得超过 8 小时'
-  return `时长 ${minutes} 分钟`
+  return `时长 ${Math.round((end - start) / 60000)} 分钟`
 })
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    const [examResult, paperResult] = await Promise.all([
-      teacherApi.exams({ page: 1, size: 50 }),
-      teacherApi.papers({ page: 1, size: 50 })
-    ])
-    exams.value = examResult.items
-    papers.value = paperResult.items.filter((p) => p.status === 'DRAFT')
-  } catch (e) {
-    error.value = describeError(e)
-    exams.value = []
-  } finally {
-    loading.value = false
-  }
+async function loadAll() {
+  await Promise.all([
+    loadExams(),
+    teacherApi
+      .papers({ page: 1, size: 50 })
+      .then((res) => {
+        papers.value = res.items
+      })
+      .catch(() => {
+        papers.value = []
+      })
+  ])
 }
 
-onMounted(load)
+onMounted(() => void loadAll())
 
 async function createExam() {
   if (!form.value.title.trim()) {
@@ -67,6 +79,10 @@ async function createExam() {
   }
   if (!form.value.startAt || !form.value.endAt) {
     toast.warn('请填写开始与结束时间')
+    return
+  }
+  if (scheduleError.value) {
+    toast.warn('时间配置不合法', scheduleError.value)
     return
   }
   creating.value = true
@@ -97,7 +113,7 @@ async function createExam() {
         </p>
       </div>
       <div class="btn-row">
-        <button class="btn btn--sm" type="button" :disabled="loading" @click="load">刷新</button>
+        <button class="btn btn--sm" type="button" :disabled="loading" @click="loadAll">刷新</button>
         <button class="btn btn--primary" type="button" @click="showForm = !showForm">
           {{ showForm ? '收起' : '新建考试' }}
         </button>
@@ -107,7 +123,7 @@ async function createExam() {
     <div v-if="showForm" class="card mb-16">
       <div class="card__head">
         <span class="card__title">新建考试草稿</span>
-        <span class="small muted">只有 DRAFT 试卷可以被新考试绑定</span>
+        <span class="small muted">可绑定草稿试卷或复用已封存（SEALED）试卷</span>
       </div>
       <div class="card__body">
         <div class="form-grid">
@@ -118,12 +134,12 @@ async function createExam() {
           <label class="field form-grid--full">
             <span class="field__label">绑定试卷</span>
             <select v-model="form.paperId" class="select">
-              <option value="">选择草稿试卷…</option>
+              <option value="">选择试卷…</option>
               <option v-for="paper in papers" :key="paper.id" :value="paper.id">
-                #{{ paper.id }} {{ paper.title }}（{{ paper.itemCount }} 题）
+                #{{ paper.id }} {{ paper.title }}（{{ paper.itemCount }} 题 · {{ paper.status === 'SEALED' ? '已封存' : '草稿' }}）
               </option>
             </select>
-            <span v-if="papers.length === 0" class="field__hint">没有可用草稿试卷，请先在「试卷」页创建</span>
+            <span v-if="papers.length === 0" class="field__hint">没有可用试卷，请先在「试卷」页创建</span>
           </label>
           <label class="field">
             <span class="field__label">开始时间</span>
@@ -148,56 +164,46 @@ async function createExam() {
       </div>
     </div>
 
-    <div class="card">
-      <div v-if="loading" class="stack" style="padding: 20px">
-        <span v-for="n in 3" :key="n" class="skeleton" style="height: 18px" />
-      </div>
-
-      <div v-else-if="error" class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load">重试</button>
-          </div>
-        </div>
-      </div>
-
-      <EmptyState
-        v-else-if="exams.length === 0"
-        title="还没有考试"
-        hint="创建考试草稿 → 配置名单 → 发布。发布时会校验题目版本、分值、人数与时间范围。"
-      />
-
-      <div v-else class="table-wrap">
-        <table class="table">
+    <ListState
+      :loading="loading"
+      :error="error"
+      :empty="exams.length === 0"
+      error-title="考试列表加载失败"
+      empty-title="还没有考试"
+      empty-hint="创建考试草稿 → 配置名单 → 发布。发布时会校验题目版本、分值、人数与时间范围。"
+      @retry="loadAll"
+    >
+      <div class="table-wrap">
+        <table class="table table--qoj">
           <thead>
             <tr>
-              <th>考试</th>
-              <th style="width: 110px">状态</th>
-              <th style="width: 90px">名单</th>
-              <th>时间</th>
-              <th style="width: 190px"></th>
+              <th class="col-w-76 text-center">#</th>
+              <th>考试名称</th>
+              <th class="col-w-96 text-center">状态</th>
+              <th class="col-w-76 text-center">名单</th>
+              <th class="col-w-180">时间窗口（UTC+8）</th>
+              <th class="col-w-140 text-center">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="row in exams" :key="row.id">
+              <td class="mono small muted nowrap text-center">#{{ row.id }}</td>
               <td>
-                <div class="row gap-8">
-                  <span class="mono small faint">#{{ row.id }}</span>
-                  <strong>{{ row.title }}</strong>
-                </div>
-                <span class="small muted">{{ row.paperTitle }}</span>
+                <RouterLink class="table-link" :to="{ name: 'teacher-exam', params: { id: row.id } }">
+                  {{ row.title }}
+                </RouterLink>
+                <div class="small muted">{{ row.paperTitle }}</div>
               </td>
-              <td><StatusPill kind="exam" :value="row.state" /></td>
-              <td class="num">{{ row.memberCount ?? '—' }}</td>
-              <td class="small muted nowrap">
-                {{ formatDateTime(row.startAt) }}<br />
-                {{ formatDateTime(row.endAt) }}
+              <td class="text-center">
+                <StateTag kind="exam" :value="row.state" />
               </td>
-              <td>
-                <div class="btn-row">
+              <td class="num text-center">{{ row.memberCount ?? '—' }}</td>
+              <td class="mono small muted nowrap">
+                <div>{{ formatDateTime(row.startAt) }}</div>
+                <div class="faint">至 {{ formatDateTime(row.endAt) }}</div>
+              </td>
+              <td class="text-center">
+                <div class="btn-row row--center">
                   <RouterLink class="btn btn--sm" :to="{ name: 'teacher-exam', params: { id: row.id } }">
                     配置
                   </RouterLink>
@@ -210,6 +216,13 @@ async function createExam() {
           </tbody>
         </table>
       </div>
-    </div>
+      <PagerBar :page="page" :size="size" :total="total" :disabled="loading" @change="setPage" />
+    </ListState>
   </div>
 </template>
+
+<style scoped>
+.row--center {
+  justify-content: center;
+}
+</style>

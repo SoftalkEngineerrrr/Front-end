@@ -16,9 +16,16 @@ const error = ref('')
 const usernameError = ref('')
 
 const demoAccounts: { label: string; username: string; role: string }[] = [
-  { label: '学生', username: 'student', role: '看题 · 提交' },
+  { label: '学生', username: 'student', role: '刷题 · 考试' },
   { label: '教师', username: 'teacher', role: '出题 · 组卷' },
   { label: '管理员', username: 'admin', role: '账户 · 运维' }
+]
+
+const compilers = [
+  { lang: 'C++17', cmd: 'g++ -O2 -std=c++17', note: '推荐，含标准库' },
+  { lang: 'C11', cmd: 'gcc -O2 -std=c11 -lm', note: '标准 C 环境' },
+  { lang: 'Python 3', cmd: 'python3 -I', note: '隔离模式执行' },
+  { lang: 'Java 17', cmd: 'javac / java -Xmx', note: '主类名需为 Main' }
 ]
 
 const canSubmit = computed(() => username.value.trim().length > 0 && password.value.length > 0)
@@ -27,6 +34,24 @@ function fill(account: string) {
   username.value = account
   password.value = 'demo1234'
   error.value = ''
+}
+
+function resolveSafeRedirect(raw: unknown, role: Role): string {
+  const fallback = ROLE_HOME[role] ?? '/problems'
+  if (typeof raw !== 'string') return fallback
+  const target = raw.trim()
+  if (!target.startsWith('/') || target.startsWith('//') || target.startsWith('/\\') || target.startsWith('/login')) {
+    return fallback
+  }
+  const resolved = router.resolve(target)
+  if (!resolved.matched.length || resolved.name === 'not-found' || resolved.name === 'forbidden') {
+    return fallback
+  }
+  const required = resolved.meta.roles
+  if (required && !required.includes(role)) {
+    return fallback
+  }
+  return resolved.fullPath
 }
 
 async function onSubmit() {
@@ -38,9 +63,8 @@ async function onSubmit() {
   }
   try {
     await auth.login(username.value.trim(), password.value)
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    const fallback = ROLE_HOME[(auth.role as Role) ?? 'STUDENT'] ?? '/problems'
-    await router.replace(redirect || fallback)
+    const currentRole = (auth.role as Role) ?? 'STUDENT'
+    await router.replace(resolveSafeRedirect(route.query.redirect, currentRole))
   } catch (e) {
     error.value = describeError(e)
   }
@@ -48,314 +72,273 @@ async function onSubmit() {
 </script>
 
 <template>
-  <div class="login">
-    <section class="login__brand">
-      <div class="login__brand-top">
-        <span class="mark">‹/›</span>
-        <span class="mark-label">在线编程评测与考试平台</span>
+  <div class="portal">
+    <header class="portal__bar">
+      <div class="portal__bar-inner">
+        <div class="portal__brand">
+          <span class="portal__logo"><span class="portal__se">SE</span>OJ</span>
+          <span class="portal__sub">在线编程评测与考试平台</span>
+        </div>
+        <span class="small muted mono">{{ USE_MOCK ? 'Mock 模式' : '在线评测环境' }}</span>
       </div>
+    </header>
 
-      <div class="login__pitch">
-        <h1>让每一次提交<br />都有可解释的结果</h1>
-        <p class="login__lead">
-          课程练习 + 编程考试。提交异步接收，评测在隔离环境真实执行，
-          考试以服务端时间裁决，故障恢复后可继续，不把系统问题算成学生的错。
-        </p>
-
-        <ul class="pitch-list">
-          <li>
-            <strong>异步接收</strong>
-            <span>202 返回提交编号，排队、编译、运行阶段可追踪。</span>
-          </li>
-          <li>
-            <strong>执行隔离</strong>
-            <span>学生程序拿不到答案、凭据与宿主路径；编译同样隔离。</span>
-          </li>
-          <li>
-            <strong>可解释闭环</strong>
-            <span>AC / WA / CE / TLE / MLE / RE / OLE 与系统故障分列。</span>
-          </li>
-        </ul>
-      </div>
-
-      <p class="login__foot">系统分析与设计 v1.0 · 五人团队 · 三个两周迭代</p>
-    </section>
-
-    <section class="login__panel">
-      <div class="login__card">
-        <header class="login__head">
-          <h2>登录</h2>
-          <p class="muted small">账户由管理员创建，本期不开放公开注册。</p>
-        </header>
-
-        <form class="stack" @submit.prevent="onSubmit">
-          <label class="field">
-            <span class="field__label">登录名</span>
-            <input
-              v-model="username"
-              class="input"
-              name="username"
-              autocomplete="username"
-              placeholder="请输入登录名"
-              :aria-invalid="Boolean(usernameError)"
-            />
-            <span v-if="usernameError" class="field__error">{{ usernameError }}</span>
-          </label>
-
-          <label class="field">
-            <span class="field__label">密码</span>
-            <input
-              v-model="password"
-              class="input"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              placeholder="请输入密码"
-            />
-          </label>
-
-          <div v-if="error" class="alert alert--danger" role="alert">
-            <span class="alert__icon">!</span>
-            <span>{{ error }}</span>
-          </div>
-
-          <button class="btn btn--primary btn--lg btn--block" type="submit" :disabled="!canSubmit || auth.pending">
-            <span v-if="auth.pending" class="spinner" aria-hidden="true" />
-            {{ auth.pending ? '正在登录…' : '登录' }}
-          </button>
-        </form>
-
-        <div v-if="USE_MOCK" class="login__demo">
-          <p class="small muted">演示账户（Mock 模式，密码均为 <code>demo1234</code>）</p>
-          <div class="login__demo-list">
-            <button
-              v-for="item in demoAccounts"
-              :key="item.username"
-              type="button"
-              class="login__demo-item"
-              @click="fill(item.username)"
-            >
-              <strong>{{ item.label }}</strong>
-              <span class="mono small">{{ item.username }}</span>
-              <small>{{ item.role }}</small>
-            </button>
-          </div>
+    <main class="portal__main">
+      <section class="portal__info">
+        <h2 class="sec-title">评测环境与编译器</h2>
+        <div class="table-wrap">
+          <table class="table table--qoj table--compact">
+            <thead>
+              <tr>
+                <th class="col-w-96">语言</th>
+                <th>编译 / 运行命令</th>
+                <th>备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in compilers" :key="item.lang">
+                <td class="strong">{{ item.lang }}</td>
+                <td class="mono small">{{ item.cmd }}</td>
+                <td class="small muted">{{ item.note }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
-        <p class="login__note small muted">
-          登录失败统一提示，不区分「用户不存在」与「密码错误」，避免账户探测。
-        </p>
-      </div>
-    </section>
+        <h2 class="sec-title mt-24">使用说明</h2>
+        <ul class="notice-list">
+          <li>系统仅限校内课程使用，账号由管理员统一分配，不开放公开注册。</li>
+          <li>源码上限 64 KB；提交进入异步队列后在隔离沙箱中编译与运行，支持 AC / WA / CE / TLE / MLE / RE / OLE 判定。</li>
+          <li>考试开考与截止一律以服务端时间为准；考试期间按 VERDICT_ONLY 策略仅反馈最终判定，不泄露隐藏测试点。</li>
+        </ul>
+      </section>
+
+      <section class="portal__login">
+        <div class="login-box">
+          <div class="login-box__head">
+            <h2>账号登录</h2>
+          </div>
+
+          <form class="stack" @submit.prevent="onSubmit">
+            <label class="field">
+              <span class="field__label">登录名</span>
+              <input
+                v-model="username"
+                class="input"
+                name="username"
+                autocomplete="username"
+                placeholder="学号 / 工号 / 用户名"
+                :aria-invalid="Boolean(usernameError)"
+              />
+              <span v-if="usernameError" class="field__error">{{ usernameError }}</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">密码</span>
+              <input
+                v-model="password"
+                class="input"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                placeholder="请输入密码"
+              />
+            </label>
+
+            <div v-if="error" class="alert alert--danger" role="alert">
+              <span class="alert__icon">!</span>
+              <span>{{ error }}</span>
+            </div>
+
+            <button class="btn btn--primary btn--lg btn--block" type="submit" :disabled="!canSubmit || auth.pending">
+              <span v-if="auth.pending" class="spinner" aria-hidden="true" />
+              {{ auth.pending ? '正在登录…' : '登录' }}
+            </button>
+          </form>
+
+          <div v-if="USE_MOCK" class="login-box__demo">
+            <span class="small muted">快捷填充（Mock 密码 <code>demo1234</code>）</span>
+            <div class="demo-grid">
+              <button
+                v-for="item in demoAccounts"
+                :key="item.username"
+                type="button"
+                class="demo-chip"
+                @click="fill(item.username)"
+              >
+                <strong>{{ item.label }}</strong>
+                <span class="mono">{{ item.username }}</span>
+              </button>
+            </div>
+          </div>
+
+          <p class="small faint">
+            登录失败不区分账户不存在与密码错误；忘记密码请联系管理员。
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="portal__foot">
+      <span>SEOJ · 在线编程评测与考试平台</span>
+    </footer>
   </div>
 </template>
 
 <style scoped>
-.login {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+.portal {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
 }
 
-.login__brand {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 32px;
-  padding: 40px 48px;
-  color: #eaf0ff;
-  background:
-    radial-gradient(900px 500px at 12% -10%, rgba(96, 141, 255, 0.4), transparent 60%),
-    radial-gradient(700px 500px at 90% 110%, rgba(20, 40, 120, 0.6), transparent 55%),
-    linear-gradient(160deg, #101a35 0%, #16224a 46%, #0d1430 100%);
-  overflow: hidden;
+.portal__bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
-.login__brand::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(circle at 30% 20%, #000 20%, transparent 72%);
-  pointer-events: none;
-}
-
-.login__brand-top {
+.portal__bar-inner {
+  max-width: 1020px;
+  margin: 0 auto;
+  height: 52px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  position: relative;
-  z-index: 1;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.mark {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: linear-gradient(140deg, #5b8cff, #2f5fe0);
+.portal__brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.portal__logo {
   font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 700;
-  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.03em;
 }
 
-.mark-label {
+.portal__se {
+  color: var(--brand);
+}
+
+.portal__sub {
   font-size: 13.5px;
+  color: var(--ink-muted);
+}
+
+.portal__main {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: 40px 20px 56px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) 348px;
+  gap: 32px;
+  align-items: start;
+}
+
+.sec-title {
+  font-size: 14.5px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  color: var(--ink);
+  margin-bottom: 10px;
 }
 
-.login__pitch {
-  position: relative;
-  z-index: 1;
-  max-width: 460px;
+.notice-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  line-height: 1.65;
 }
 
-.login__pitch h1 {
-  font-size: 38px;
-  line-height: 1.22;
-  letter-spacing: -0.02em;
-  color: #fff;
-  font-weight: 680;
-}
-
-.login__lead {
-  margin-top: 16px;
-  color: rgba(234, 240, 255, 0.72);
-  font-size: 14px;
-  line-height: 1.75;
-}
-
-.pitch-list {
-  margin: 28px 0 0;
-  padding: 0;
-  list-style: none;
+.login-box {
+  border: 1px solid var(--border-table);
+  border-radius: var(--radius);
+  padding: 20px;
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.pitch-list li {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  gap: 12px;
-  align-items: baseline;
+.login-box__head {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+
+.login-box__head h2 {
+  font-size: 15.5px;
+}
+
+.login-box__demo {
+  border-top: 1px solid var(--border);
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-.pitch-list strong {
-  font-size: 12.5px;
-  color: #fff;
-  letter-spacing: 0.02em;
-}
-
-.pitch-list span {
-  font-size: 12.5px;
-  color: rgba(234, 240, 255, 0.66);
-  line-height: 1.6;
-}
-
-.login__foot {
-  position: relative;
-  z-index: 1;
-  font-size: 11.5px;
-  color: rgba(234, 240, 255, 0.42);
-  letter-spacing: 0.02em;
-}
-
-.login__panel {
-  display: grid;
-  place-items: center;
-  padding: 40px 24px;
-}
-
-.login__card {
-  width: 100%;
-  max-width: 380px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-  padding: 28px;
-}
-
-.login__head h2 {
-  font-size: 22px;
-}
-
-.login__head p {
-  margin-top: 4px;
-}
-
-.login__demo {
-  border-top: 1px dashed var(--border-strong);
-  padding-top: 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.login__demo-list {
+.demo-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
-.login__demo-item {
+.demo-chip {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  align-items: flex-start;
-  padding: 8px 10px;
-  background: var(--surface-sunken);
+  gap: 2px;
+  padding: 7px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  cursor: pointer;
+  background: var(--surface-sunken);
   text-align: left;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: background 0.1s ease, border-color 0.1s ease;
 }
 
-.login__demo-item:hover {
-  border-color: var(--brand-line);
-  background: var(--brand-soft);
+.demo-chip:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
 }
 
-.login__demo-item strong {
-  font-size: 12.5px;
+.demo-chip strong {
+  font-size: 12px;
   color: var(--ink);
 }
 
-.login__demo-item small {
-  font-size: 10.5px;
-  color: var(--ink-muted);
+.demo-chip span {
+  font-size: 11.5px;
+  color: var(--link);
 }
 
-.login__note {
-  line-height: 1.55;
+.portal__foot {
+  border-top: 1px solid var(--border);
+  background: var(--surface-sunken);
+  padding: 12px 20px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-faint);
 }
 
-@media (max-width: 900px) {
-  .login {
+@media (max-width: 840px) {
+  .portal__main {
     grid-template-columns: minmax(0, 1fr);
+    padding: 20px 14px 36px;
   }
-  .login__brand {
-    padding: 28px 24px 32px;
-  }
-  .login__pitch h1 {
-    font-size: 28px;
-  }
-  .login__panel {
-    padding: 24px 16px 48px;
+  .portal__login {
+    order: -1;
   }
 }
 </style>

@@ -5,17 +5,23 @@
  * 对应 UC-06 与 S03：发布是一次事务内的校验 + 封存 + 状态变更，
  * 前端只负责把服务端返回的阻塞原因明确展示出来，不自行“放行”。
  */
-import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { teacherApi } from '@/api/client'
 import { ApiError, describeError } from '@/api/http'
-import StatusPill from '@/components/StatusPill.vue'
+import StateTag from '@/components/StateTag.vue'
 import { formatDateTime, describeEnvironment } from '@/utils/format'
 import { toast } from '@/stores/toast'
-import { LANGUAGE_LABEL, type ExamDraft, type ExamPublishCheck, type Language, type UserSummary } from '@/api/types'
+import {
+  EXAM_STATE_LABEL,
+  LANGUAGE_LABEL,
+  type ExamDraft,
+  type ExamPublishCheck,
+  type Language,
+  type UserSummary
+} from '@/api/types'
 
 const route = useRoute()
-const router = useRouter()
 const examId = computed(() => String(route.params.id))
 
 const exam = ref<ExamDraft | null>(null)
@@ -31,6 +37,7 @@ const showCancel = ref(false)
 const memberIds = ref<string[]>([])
 
 const editable = computed(() => exam.value?.state === 'DRAFT')
+const canCancel = computed(() => exam.value?.state === 'DRAFT' || exam.value?.state === 'SCHEDULED')
 const memberSet = computed(() => new Set(memberIds.value))
 
 /** 语言代码转界面名称；环境摘要拆成「运行环境 + 镜像摘要」两行展示。 */
@@ -42,7 +49,10 @@ const allowedLanguageLabels = computed(() =>
 
 const environment = computed(() => describeEnvironment(exam.value?.environmentDigest))
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = ''
   try {
@@ -50,17 +60,25 @@ async function load() {
       teacherApi.exam(examId.value),
       teacherApi.students()
     ])
+    if (seq !== loadSeq) return
     exam.value = detail
     students.value = studentList
     memberIds.value = detail.members.map((m) => m.userId)
     check.value = await teacherApi.checkExam(examId.value)
   } catch (e) {
+    if (seq !== loadSeq) return
+    exam.value = null
     error.value = describeError(e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
+watch(examId, () => {
+  showCancel.value = false
+  cancelReason.value = ''
+  void load()
+})
 onMounted(load)
 
 function toggleMember(userId: string) {
@@ -125,25 +143,23 @@ async function cancel() {
 <template>
   <div class="page">
     <div class="crumb">
-      <button class="btn btn--ghost btn--sm" type="button" @click="router.push({ name: 'teacher-exams' })">
+      <RouterLink class="btn btn--ghost btn--sm" :to="{ name: 'teacher-exams' }">
         ← 返回考试管理
-      </button>
+      </RouterLink>
     </div>
 
     <div v-if="loading" class="stack">
-      <span class="skeleton" style="width: 40%; height: 24px" />
-      <span class="skeleton" style="height: 260px" />
+      <span class="skeleton sk-w-45 sk-h-24" />
+      <span class="skeleton sk-h-260" />
     </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body">
-        <div class="alert alert--danger">
-          <span class="alert__icon">!</span>
-          <div class="stack stack--sm">
-            <strong>考试加载失败</strong>
-            <span>{{ error }}</span>
-            <button class="btn btn--sm" type="button" @click="load">重试</button>
-          </div>
+    <div v-else-if="error" class="alert alert--danger">
+      <span class="alert__icon">!</span>
+      <div class="stack stack--sm">
+        <strong>考试加载失败</strong>
+        <span>{{ error }}</span>
+        <div>
+          <button class="btn btn--sm" type="button" @click="load">重试</button>
         </div>
       </div>
     </div>
@@ -153,7 +169,7 @@ async function cancel() {
         <div class="page-head__main">
           <div class="row gap-8">
             <h1>{{ exam.title }}</h1>
-            <StatusPill kind="exam" :value="exam.state" />
+            <StateTag kind="exam" :value="exam.state" />
           </div>
           <p class="page-head__sub">
             {{ exam.paperTitle }} · {{ formatDateTime(exam.startAt) }} → {{ formatDateTime(exam.endAt) }}
@@ -179,8 +195,8 @@ async function cancel() {
       <div v-if="!editable" class="alert alert--info mb-16">
         <span class="alert__icon">i</span>
         <span>
-          考试已 {{ exam.state === 'DRAFT' ? '草稿' : '发布' }}，名单与试卷内容冻结。
-          需要变更时，请在开始前取消考试并重新建一场，不要尝试直接修改历史数据。
+          考试当前处于「{{ EXAM_STATE_LABEL[exam.state] }}」状态，名单与试卷内容已冻结。
+          如需变更，仅可在考试开始前（草稿或已发布未开考）取消考试并重新创建。
         </span>
       </div>
 
@@ -290,7 +306,8 @@ async function cancel() {
                 v-if="!showCancel"
                 class="btn btn--danger"
                 type="button"
-                :disabled="!editable"
+                :disabled="!canCancel"
+                :title="canCancel ? '' : '考试已开始或已终态，不允许取消'"
                 @click="showCancel = true"
               >
                 取消考试
@@ -317,10 +334,6 @@ async function cancel() {
 </template>
 
 <style scoped>
-.crumb {
-  margin-bottom: 14px;
-}
-
 .detail-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);

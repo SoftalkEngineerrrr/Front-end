@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { examApi } from '@/api/client'
 import { describeError } from '@/api/http'
@@ -14,18 +14,26 @@ const grade = ref<MyGrade | null>(null)
 const loading = ref(true)
 const error = ref('')
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   error.value = ''
   try {
-    grade.value = await examApi.myGrade(examId.value)
+    const result = await examApi.myGrade(examId.value)
+    if (seq !== loadSeq) return
+    grade.value = result
   } catch (e) {
+    if (seq !== loadSeq) return
+    grade.value = null
     error.value = describeError(e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
+watch(examId, () => void load())
 onMounted(load)
 
 const answered = computed(() => grade.value?.items.filter((i) => i.submissionId).length ?? 0)
@@ -40,16 +48,21 @@ const answered = computed(() => grade.value?.items.filter((i) => i.submissionId)
     </div>
 
     <div v-if="loading" class="stack">
-      <span class="skeleton" style="width: 40%; height: 22px" />
-      <span class="skeleton" style="height: 120px" />
-      <span class="skeleton" style="height: 200px" />
+      <span class="skeleton sk-w-45 sk-h-22" />
+      <span class="skeleton sk-h-120" />
+      <span class="skeleton sk-h-200" />
     </div>
 
     <div v-else-if="error" class="card">
       <div class="card__body">
         <div class="alert alert--danger">
           <span class="alert__icon">!</span>
-          <span>{{ error }}</span>
+          <div class="stack stack--sm">
+            <span>{{ error }}</span>
+            <div>
+              <button class="btn btn--sm" type="button" @click="load">重试</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -99,33 +112,31 @@ const answered = computed(() => grade.value?.items.filter((i) => i.submissionId)
           </div>
         </div>
 
-        <div class="card mt-16">
-          <div class="card__head">
-            <span class="card__title">分题明细</span>
-          </div>
+        <section class="mt-20">
+          <h2 class="section-heading">分题明细</h2>
           <div class="table-wrap">
-            <table class="table">
+            <table class="table table--qoj">
               <thead>
                 <tr>
-                  <th style="width: 60px">序号</th>
+                  <th class="col-w-68 text-center">序号</th>
                   <th>题目</th>
-                  <th style="width: 110px">判定</th>
-                  <th style="width: 110px">得分</th>
-                  <th style="width: 110px">满分</th>
-                  <th style="width: 110px"></th>
+                  <th class="col-w-130">判定</th>
+                  <th class="col-w-96 text-center">得分</th>
+                  <th class="col-w-96 text-center">满分</th>
+                  <th class="col-w-100 text-center">提交</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="item in grade.items" :key="item.problemId">
-                  <td class="mono">{{ item.ordinal }}</td>
+                  <td class="mono text-center">{{ item.ordinal }}</td>
                   <td class="strong">{{ item.title }}</td>
                   <td><VerdictBadge :verdict="item.verdict" size="sm" placeholder="未提交" /></td>
-                  <td class="num strong">{{ formatScore(item.score) }}</td>
-                  <td class="num muted">{{ formatScore(item.fullScore) }}</td>
-                  <td>
+                  <td class="num strong text-center">{{ formatScore(item.score) }}</td>
+                  <td class="num muted text-center">{{ formatScore(item.fullScore) }}</td>
+                  <td class="text-center">
                     <RouterLink
                       v-if="item.submissionId"
-                      class="small"
+                      class="small table-link"
                       :to="{ name: 'submission-detail', params: { id: item.submissionId } }"
                     >
                       查看提交
@@ -136,17 +147,13 @@ const answered = computed(() => grade.value?.items.filter((i) => i.submissionId)
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
       </template>
     </template>
   </div>
 </template>
 
 <style scoped>
-.crumb {
-  margin-bottom: 14px;
-}
-
 .score-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
